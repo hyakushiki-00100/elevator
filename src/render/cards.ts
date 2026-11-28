@@ -81,9 +81,26 @@ export interface CardOpts {
 export function drawCard(ctx: CanvasRenderingContext2D, card: CardId, x: number, y: number, w: number, h: number, o: CardOpts = {}): void {
   ctx.save();
   ctx.globalAlpha = o.dim ? 0.35 : 1;
-  ctx.fillStyle = CARD_COLORS[card];
-  roundRect(ctx, x, y, w, h, Math.min(8, w * 0.12));
-  ctx.fill();
+  const pop = theme().pop === true;
+  if (pop) {
+    // ポップ: 角を丸く、やわらかい影と白い縁(色はテーマによらず同じ)
+    ctx.save();
+    ctx.shadowColor = 'rgba(30,50,90,0.25)';
+    ctx.shadowBlur = Math.max(3, w * 0.08);
+    ctx.shadowOffsetY = Math.max(1.5, w * 0.03);
+    ctx.fillStyle = CARD_COLORS[card];
+    roundRect(ctx, x, y, w, h, Math.min(12, w * 0.16));
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = Math.max(1.5, w * 0.03);
+    roundRect(ctx, x + w * 0.035, y + w * 0.035, w - w * 0.07, h - w * 0.07, Math.min(10, w * 0.13));
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = CARD_COLORS[card];
+    roundRect(ctx, x, y, w, h, Math.min(8, w * 0.12));
+    ctx.fill();
+  }
 
   const sc = SCENES[card];
   const st = cardSceneAt(sc, o.t ?? STATIC_T);
@@ -208,7 +225,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, card: CardId, x: number,
   if (o.active) {
     ctx.strokeStyle = `rgb(${theme().highlightRgb})`;
     ctx.lineWidth = 3;
-    roundRect(ctx, x - 3, y - 3, w + 6, h + 6, Math.min(10, w * 0.15));
+    roundRect(ctx, x - 3, y - 3, w + 6, h + 6, Math.min(theme().pop ? 14 : 10, w * 0.18));
     ctx.stroke();
   }
 }

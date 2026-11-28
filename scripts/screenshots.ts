@@ -46,6 +46,15 @@ const RULES_FOR_STAGE: Record<number, CardId[][]> = {
   2: [['nearest'], ['nearest']],
   3: [['express', 'nearest']],
   4: [['zoneLow', 'nearest'], ['zoneHigh', 'nearest']],
+  // 5〜12: 星で開くステージ(鍵の考え方に沿った組み合わせ。撮影用なので3★かどうかは問わない)
+  5: [['nearest'], ['sameDir', 'nearest']],
+  6: [['nearest']],
+  7: [['noBulky', 'nearest'], ['nearest']],
+  8: [['express', 'nearest'], ['zoneLow', 'nearest'], ['zoneHigh', 'nearest']],
+  9: [['zoneLow', 'nearest'], ['zoneHigh', 'nearest']],
+  10: [['noBulky', 'zoneLow', 'nearest'], ['zoneHigh', 'nearest']],
+  11: [['noBulky', 'nearest'], ['zoneLow', 'nearest'], ['zoneHigh', 'nearest']],
+  12: [['noBulky', 'nearest'], ['zoneLow', 'nearest'], ['zoneHigh', 'nearest']],
 };
 
 /** 朝のラッシュ中として撮る時刻(tick)。朝の時間帯の終わり近く */

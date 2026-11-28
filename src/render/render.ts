@@ -15,6 +15,9 @@ import {
 import { CARD_LOOP_MS, drawCard, drawEmptySlot } from './cards.ts';
 import { theme } from './theme.ts';
 import {
+  drawDestBubble, drawFloorBadge, drawFloorDecorPop, drawFloorDoor, drawFrameAndRoof, drawGround, drawPopBody, drawRiderFace, drawSky, moodOf, popBodyHeight, OUTLINE,
+} from './pop.ts';
+import {
   drawBuildingIcon, drawCarIcon, iconTrash, iconLevel, iconNote, drawNumber, drawPointer, fillCircle, iconShare, iconSpeaker, iconCalendar, iconCheck, iconClock, iconCross, iconFinger, iconPhase, iconPlay, iconRetry, iconStar, roundRect,
 } from './icons.ts';
 
@@ -27,6 +30,8 @@ export const floorColor = (f: number): string => {
 };
 
 const T = theme;
+/** ポップのテーマで、窓の中(試しに動かす窓・カードの再生の窓)の地の色 */
+const WELL_POP = '#dff2fc';
 
 /** エレベーターごとの色(1号機 水色・2号機 桃色…)。ビルのかごと編集画面の行の頭で同じ色を使い、対応を見せる */
 export const ELEVATOR_COLORS = ['#4fc3f7', '#f06292', '#aed581', '#ba68c8'];
@@ -152,6 +157,7 @@ export function draw(a: DrawArgs): void {
   ctx.clip();
   ctx.fillStyle = T().bg;
   ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+  if (T().pop) drawSky(ctx);
 
   drawBuilding(ctx, l, s, a.now, a.look);
   const multi = s.elevators.length > 1;
@@ -289,9 +295,39 @@ function drawBuilding(ctx: CanvasRenderingContext2D, l: Layout, s: SimState, now
   const targets = new Set<number>();
   for (const e of s.elevators) if (e.manualTarget !== null) targets.add(e.manualTarget);
 
+  const pop = T().pop === true;
+  if (pop) {
+    drawGround(ctx, l);
+    drawFrameAndRoof(ctx, l, look);
+  }
   for (let f = 0; f < l.floors; f++) {
     const y = floorTop(l, f);
     const lb = T().lookBands?.[look];
+    if (pop) {
+      ctx.fillStyle = lb ? lb[f % 2]! : f % 2 === 0 ? T().bandA : T().bandB;
+      ctx.fillRect(0, y, BUILDING_RIGHT, l.floorH);
+      drawFloorDecorPop(ctx, l, f, y, look);
+      ctx.fillStyle = T().floorLine;
+      ctx.fillRect(0, y + l.floorH - 3, BUILDING_RIGHT, 3);
+      drawFloorBadge(ctx, l, f, y, floorColor(f));
+      if (waitingAt.has(f)) {
+        // 呼び出しランプ(黄色の丸に濃い縁)
+        fillCircle(ctx, l.queueRight + 8, y + 14, 6, '#ffd34d');
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(l.queueRight + 8, y + 14, 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (targets.has(f)) {
+        const pulse = 0.5 + 0.5 * Math.sin(now / 160);
+        ctx.strokeStyle = `rgba(${T().highlightRgb},${(0.45 + 0.45 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 3;
+        roundRect(ctx, 36, y + 2, BUILDING_RIGHT - 38, l.floorH - 5, 6);
+        ctx.stroke();
+      }
+      continue;
+    }
     const band = lb ? lb[f % 2]! : f % 2 === 0 ? T().bandA : T().bandB;
     ctx.fillStyle = T().metal ? metalGradient(ctx, 0, y, 0, l.floorH, band, true) : band;
     ctx.fillRect(0, y, BUILDING_RIGHT, l.floorH);
@@ -328,6 +364,18 @@ function drawBuilding(ctx: CanvasRenderingContext2D, l: Layout, s: SimState, now
   for (const x of l.shaftX) {
     ctx.fillStyle = T().shaft;
     ctx.fillRect(x, l.top, l.shaftW, l.floors * l.floorH);
+    if (pop) {
+      // 昇降路: 濃い青灰色に明るいレール。各階の乗り場は白い枠
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(x + 5, l.top, 3, l.floors * l.floorH);
+      ctx.fillRect(x + l.shaftW - 8, l.top, 3, l.floors * l.floorH);
+      for (let f = 0; f < l.floors; f++) {
+        const y = floorTop(l, f);
+        ctx.fillStyle = 'rgba(255,255,255,0.14)';
+        ctx.fillRect(x, y + l.floorH - 3, l.shaftW, 3);
+      }
+      continue;
+    }
     // 昇降路のレール(両側の細い線)と、各階の乗り場の枠
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
     ctx.fillRect(x + 3, l.top, 2, l.floors * l.floorH);
@@ -402,7 +450,7 @@ function drawQueuesWalking(ctx: CanvasRenderingContext2D, l: Layout, s: SimState
   seenQueue.clear();
   const byFloor: Passenger[][] = Array.from({ length: l.floors }, () => []);
   for (const p of s.passengers) if (p.state === 'waiting') byFloor[p.origin]!.push(p);
-  const doorX = 12;
+  const doorX = T().pop ? 38 : 12;
   const doorW = 24;
   const avail = l.queueRight - l.queueLeft;
   for (let f = 0; f < l.floors; f++) {
@@ -422,13 +470,16 @@ function drawQueuesWalking(ctx: CanvasRenderingContext2D, l: Layout, s: SimState
       const t = progress(p);
       if (t < 1) open = Math.max(open, t < 0.25 ? t / 0.25 : t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4);
     }
-    ctx.fillStyle = T().shaft;
-    ctx.fillRect(doorX, dy, doorW, doorH);
-    ctx.fillStyle = T().door;
-    ctx.fillRect(doorX, dy, doorW * (1 - open * 0.85), doorH);
-    ctx.strokeStyle = T().floorLine;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(doorX, dy, doorW, doorH);
+    if (T().pop) drawFloorDoor(ctx, doorX, dy, doorW, doorH, open);
+    else {
+      ctx.fillStyle = T().shaft;
+      ctx.fillRect(doorX, dy, doorW, doorH);
+      ctx.fillStyle = T().door;
+      ctx.fillRect(doorX, dy, doorW * (1 - open * 0.85), doorH);
+      ctx.strokeStyle = T().floorLine;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(doorX, dy, doorW, doorH);
+    }
     if (q.length === 0) continue;
     let slots = 0;
     for (const p of q) slots += SLOT_WIDTH[p.kind];
@@ -467,6 +518,10 @@ function pruneQueueX(): void {
 function drawPerson(
   ctx: CanvasRenderingContext2D, p: Passenger, cx: number, footY: number, unit: number, remain: number, maxR: number, walkNow: number | null,
 ): void {
+  if (T().pop) {
+    drawPersonPop(ctx, p, cx, footY, unit, remain, maxR, walkNow);
+    return;
+  }
   const r = Math.max(4, Math.min(maxR, unit * 0.38));
   const color = floorColor(p.dest);
   const bob = walkNow !== null ? Math.abs(Math.sin(walkNow / 150)) * 2 : 0;
@@ -541,6 +596,75 @@ function drawPerson(
 }
 
 
+/** A「ポップな昼の街」の人: 顔のある人形、行き先は頭の上の吹き出し、我慢の残りは表情と足元の棒 */
+function drawPersonPop(
+  ctx: CanvasRenderingContext2D, p: Passenger, cx: number, footY: number, unit: number, remain: number, maxR: number, walkNow: number | null,
+): void {
+  const r = Math.max(4, Math.min(maxR, unit * 0.36));
+  const color = floorColor(p.dest);
+  const bob = walkNow !== null ? Math.abs(Math.sin(walkNow / 150)) * 2 : 0;
+  const shake = remain < 0.25 && walkNow === null ? Math.sin(remain * 400) * 1.5 : 0;
+  const mood = walkNow !== null ? 0 : moodOf(remain);
+  const foot = footY - 5 - bob;
+  const x = cx + shake;
+  let top = foot - popBodyHeight(r);
+  if (p.kind === 'group') {
+    const s = 0.82;
+    drawPopBody(ctx, x - r * 1.25, foot, r * s, color, mood);
+    drawPopBody(ctx, x + r * 1.25, foot, r * s, color, mood);
+    drawPopBody(ctx, x, foot, r * 0.92, color, mood);
+    top = foot - popBodyHeight(r * 0.92);
+  } else if (p.kind === 'rushed') {
+    drawPopBody(ctx, x, foot, r, color, mood, 0.22);
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = Math.max(1.5, r * 0.16);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const k of [0, 1]) {
+      const yy = foot - r * (0.6 + k * 0.7);
+      ctx.moveTo(x - r * 1.9, yy); ctx.lineTo(x - r * 1.25, yy);
+    }
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  } else if (p.kind === 'luggage') {
+    drawPopBody(ctx, x - r * 0.6, foot, r, color, mood);
+    // 取っ手と車輪の付いたスーツケース
+    const sw = r * 1.3;
+    const sh = r * 1.7;
+    const sx = x + r * 0.35;
+    const sy = foot - sh - 2;
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = Math.max(1.5, r * 0.15);
+    ctx.beginPath();
+    ctx.moveTo(sx + sw * 0.3, sy); ctx.lineTo(sx + sw * 0.3, sy - r * 0.7);
+    ctx.lineTo(sx + sw * 0.7, sy - r * 0.7); ctx.lineTo(sx + sw * 0.7, sy);
+    ctx.stroke();
+    ctx.fillStyle = '#f2a33a';
+    roundRect(ctx, sx, sy, sw, sh, r * 0.25);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.fillRect(sx + sw * 0.18, sy + sh * 0.3, sw * 0.64, Math.max(1, r * 0.12));
+    ctx.fillRect(sx + sw * 0.18, sy + sh * 0.62, sw * 0.64, Math.max(1, r * 0.12));
+    fillCircle(ctx, sx + sw * 0.25, sy + sh + 1.5, Math.max(1.5, r * 0.18), OUTLINE);
+    fillCircle(ctx, sx + sw * 0.75, sy + sh + 1.5, Math.max(1.5, r * 0.18), OUTLINE);
+    top = Math.min(top, sy - r * 0.7);
+  } else {
+    drawPopBody(ctx, x, foot, r, color, mood);
+  }
+  // 我慢の残り: 足元の短い棒(緑→赤)。歩いている間は出さない
+  if (walkNow === null) {
+    const bw = r * 2;
+    ctx.fillStyle = 'rgba(43,45,66,0.18)';
+    roundRect(ctx, cx - bw / 2, footY - 4, bw, 3.5, 1.5);
+    ctx.fill();
+    ctx.fillStyle = `hsl(${(120 * remain).toFixed(0)} 80% 45%)`;
+    roundRect(ctx, cx - bw / 2, footY - 4, Math.max(2, bw * remain), 3.5, 1.5);
+    ctx.fill();
+  }
+  drawDestBubble(ctx, cx, top - 4, Math.max(11, Math.round(r * 1.35)), p.dest, color);
+}
+
 function drawElevator(
   ctx: CanvasRenderingContext2D, l: Layout, s: SimState, e: Elevator, pos: number, selected: boolean,
   now = 0, invite = false, look: DrawArgs['look'] = 'plain',
@@ -565,9 +689,13 @@ function drawElevator(
   }
 
   // ロープ(かごの上から昇降路の上端まで)
-  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.fillStyle = T().pop ? 'rgba(20,28,44,0.55)' : 'rgba(255,255,255,0.18)';
   ctx.fillRect(x + w / 2 - 1, l.top, 2, Math.max(0, y - l.top - 18));
 
+  if (T().pop) {
+    drawCarPop(ctx, s, e, x, y, w, h, pos, selected, now, invite);
+    return;
+  }
   ctx.fillStyle = T().metal ? metalGradient(ctx, x, y, w, h, T().carBody) : T().carBody;
   roundRect(ctx, x + 1, y, w - 2, h, 6);
   ctx.fill();
@@ -691,6 +819,131 @@ function drawElevator(
   drawNumber(ctx, String(Math.round(pos / UNITS_PER_FLOOR) + 1), ix + 28, iy + ih - 2, 14, T().accent);
 }
 
+/** A「ポップな昼の街」のかご: 白い角丸に太いエレベーターの色の縁とつや、乗っている人は顔の丸、上に階数表示 */
+function drawCarPop(
+  ctx: CanvasRenderingContext2D, s: SimState, e: Elevator, x: number, y: number, w: number, h: number, pos: number,
+  selected: boolean, now: number, invite: boolean,
+): void {
+  const color = elevatorColor(e.id);
+  const cx0 = x + 3;
+  const cw = w - 6;
+  if (selected && s.elevators.length > 1) {
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 16 + 6 * Math.sin(now / 200);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 5;
+    roundRect(ctx, cx0 - 4, y - 4, cw + 8, h + 8, 12);
+    ctx.stroke();
+    ctx.restore();
+  } else if (invite && Math.floor(now / 450) % 2 === 0) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    roundRect(ctx, cx0 - 4, y - 4, cw + 8, h + 8, 12);
+    ctx.stroke();
+  }
+  // 本体
+  ctx.fillStyle = '#ffffff';
+  roundRect(ctx, cx0, y, cw, h, 10);
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4.5;
+  roundRect(ctx, cx0 + 2, y + 2, cw - 4, h - 4, 9);
+  ctx.stroke();
+  // 中(明るい灰色)と天井の明かり
+  const ix = cx0 + 7;
+  const iy = y + 7;
+  const iw = cw - 14;
+  const ih = h - 12;
+  ctx.fillStyle = '#eef3fa';
+  roundRect(ctx, ix, iy, iw, ih, 5);
+  ctx.fill();
+  ctx.fillStyle = '#fff6c9';
+  roundRect(ctx, ix + iw / 2 - 14, iy + 2, 28, 4, 2);
+  ctx.fill();
+
+  // 扉: 開いている間は左右に引き込まれる
+  const open = doorOpen(e, s.building.doorTicks);
+  const half = iw / 2;
+  const dy = iy + 18;
+  const dh = ih - 18;
+  ctx.fillStyle = 'rgba(190,204,224,0.92)';
+  ctx.fillRect(ix, dy, half * (1 - open), dh);
+  ctx.fillRect(ix + half + half * open, dy, half * (1 - open), dh);
+  if (open < 0.05) {
+    ctx.fillStyle = 'rgba(90,107,133,0.6)';
+    ctx.fillRect(x + w / 2 - 1, dy, 2, dh);
+  }
+  // つや
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  roundRect(ctx, ix + 4, dy + 3, 5, dh - 6, 2.5);
+  ctx.fill();
+
+  // 乗客(1人分につき1つの顔の丸。数字は先頭のみ)
+  const riders = s.passengers.filter((p) => p.state === 'riding' && p.elevatorId === e.id);
+  const cols = 4;
+  const pitch = (iw - 4) / cols;
+  const r = Math.min(9, pitch * 0.42, (ih - 18) / 4.6);
+  let n = 0;
+  for (const p of riders) {
+    for (let k = 0; k < p.size; k++) {
+      const col = n % cols;
+      const row = Math.floor(n / cols);
+      const pcx = ix + 2 + pitch * (col + 0.5);
+      const pcy = iy + ih - 3 - r - row * (r * 2 + 3);
+      drawRiderFace(ctx, pcx, pcy, r, floorColor(p.dest));
+      if (e.phase === 'moving' && p.dest === e.target) {
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 2]);
+        ctx.beginPath();
+        ctx.arc(pcx, pcy, r + 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (k === 0) {
+        ctx.font = `bold ${Math.round(r * 1.3)}px ${T().font}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 2.5;
+        ctx.strokeText(String(p.dest + 1), pcx, pcy + 1);
+        ctx.fillText(String(p.dest + 1), pcx, pcy + 1);
+      }
+      n++;
+    }
+  }
+  // 定員の目盛り(上部の小さな点。使っている分が濃い)
+  const cap = s.building.capacity;
+  const dotGap = Math.min(8, (iw - 10) / Math.max(1, cap - 1));
+  for (let i = 0; i < cap; i++) {
+    const gx = x + w / 2 + (i - (cap - 1) / 2) * dotGap;
+    fillCircle(ctx, gx, iy + 12, 2.6, i < n ? color : 'rgba(43,45,66,0.18)');
+  }
+  // かごの上の階数表示(濃い角丸に黄色の三角と数字)
+  const bw = 44;
+  const bh = 18;
+  const bx = x + w / 2 - bw / 2;
+  const by = y - bh - 2;
+  ctx.fillStyle = OUTLINE;
+  roundRect(ctx, bx, by, bw, bh, 7);
+  ctx.fill();
+  const tri = bx + 11;
+  const ty = by + bh / 2;
+  ctx.fillStyle = e.dir !== 0 ? '#ffd34d' : 'rgba(255,255,255,0.25)';
+  ctx.beginPath();
+  if (e.dir >= 0) { ctx.moveTo(tri, ty - 5); ctx.lineTo(tri + 5, ty + 3); ctx.lineTo(tri - 5, ty + 3); }
+  else { ctx.moveTo(tri, ty + 5); ctx.lineTo(tri + 5, ty - 3); ctx.lineTo(tri - 5, ty - 3); }
+  ctx.closePath();
+  ctx.fill();
+  ctx.font = `bold 14px ${T().font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffd34d';
+  ctx.fillText(String(Math.round(pos / UNITS_PER_FLOOR) + 1), bx + 29, ty + 1);
+}
+
 /** 選んでいるエレベーターのシャフトを、その色で縦いっぱいに塗り、両側に線を引く */
 function drawSelectedShaft(ctx: CanvasRenderingContext2D, l: Layout, idx: number, now: number): void {
   const x = l.shaftX[idx];
@@ -779,6 +1032,11 @@ function drawWalker(ctx: CanvasRenderingContext2D, l: Layout, ef: Effect, now: n
   const color = floorColor(ef.dest ?? ef.floor);
   ctx.save();
   ctx.globalAlpha = Math.max(0, alpha);
+  if (T().pop) {
+    drawPopBody(ctx, x, foot + 1 - bob, r * 0.95, color, 0);
+    ctx.restore();
+    return;
+  }
   ctx.fillStyle = color;
   roundRect(ctx, x - r * 0.7, foot - r * 1.6 - bob, r * 1.4, r * 1.6, r * 0.45);
   ctx.fill();
@@ -811,14 +1069,15 @@ function drawEffects(ctx: CanvasRenderingContext2D, l: Layout, effects: readonly
     ctx.globalAlpha = alpha;
     ctx.font = `bold ${size}px ${T().font}`;
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+    ctx.lineWidth = T().pop ? 4 : 3;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = T().pop ? '#ffffff' : 'rgba(0,0,0,0.75)';
     if (ef.type === 'missed') {
       iconCross(ctx, l.queueLeft + 14, y, 11, alpha);
       ctx.textAlign = 'left';
       const txt = `-${ef.points ?? PENALTY_PER_MISS}`;
       ctx.strokeText(txt, l.queueLeft + 30, y);
-      ctx.fillStyle = '#ff5a5a';
+      ctx.fillStyle = T().pop ? '#e5484d' : '#ff5a5a';
       ctx.fillText(txt, l.queueLeft + 30, y);
     } else {
       const sx = l.shaftX[ef.elevator] ?? l.shaftX[0]!;
@@ -828,7 +1087,9 @@ function drawEffects(ctx: CanvasRenderingContext2D, l: Layout, effects: readonly
         const txt = `+${ef.points}`;
         ctx.strokeText(txt, sx - 26, y);
         // 点が高い(早く運べた)ほど緑、低いほど黄色
-        ctx.fillStyle = ef.points >= 70 ? '#6fe08a' : ef.points >= 40 ? '#e8e06a' : '#f0a85a';
+        ctx.fillStyle = T().pop
+          ? (ef.points >= 70 ? '#25a047' : ef.points >= 40 ? '#c99a00' : '#e8772a')
+          : (ef.points >= 70 ? '#6fe08a' : ef.points >= 40 ? '#e8e06a' : '#f0a85a');
         ctx.fillText(txt, sx - 26, y);
       }
     }
@@ -839,9 +1100,21 @@ function drawEffects(ctx: CanvasRenderingContext2D, l: Layout, effects: readonly
 function drawPanel(
   ctx: CanvasRenderingContext2D, s: SimState, sc: ScoreResult, th: readonly [number, number, number], now: number,
 ): void {
-  ctx.fillStyle = T().metal ? metalGradient(ctx, PANEL_X, 16, PANEL_W, LOGICAL_H - 32, T().panelBg) : T().panelBg;
-  roundRect(ctx, PANEL_X, 16, PANEL_W, LOGICAL_H - 32, 10);
-  ctx.fill();
+  if (T().pop) {
+    // 白い角丸に、やわらかい影
+    ctx.save();
+    ctx.shadowColor = 'rgba(30,60,100,0.22)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = T().panelBg;
+    roundRect(ctx, PANEL_X, 16, PANEL_W, LOGICAL_H - 32, 18);
+    ctx.fill();
+    ctx.restore();
+  } else {
+    ctx.fillStyle = T().metal ? metalGradient(ctx, PANEL_X, 16, PANEL_W, LOGICAL_H - 32, T().panelBg) : T().panelBg;
+    roundRect(ctx, PANEL_X, 16, PANEL_W, LOGICAL_H - 32, 10);
+    ctx.fill();
+  }
 
   // 1日の進み具合: 時間帯ごとに色分けした帯と、今の位置
   const bx = PANEL_X + 20;
@@ -854,14 +1127,20 @@ function drawPanel(
     const x0 = bx + (acc / s.dayTicks) * bw;
     const x1 = bx + ((acc + ph.ticks) / s.dayTicks) * bw;
     ctx.fillStyle = colors[i % colors.length]!;
-    ctx.fillRect(x0, by, x1 - x0 - 2, 12);
+    if (T().pop) {
+      roundRect(ctx, x0, by, x1 - x0 - 3, 12, 6);
+      ctx.fill();
+    } else ctx.fillRect(x0, by, x1 - x0 - 2, 12);
     iconPhase(ctx, i, (x0 + x1) / 2, by - 24, 14);
     acc += ph.ticks;
   });
   const t = Math.min(1, s.tick / s.dayTicks);
   const mx = bx + t * bw;
   ctx.fillStyle = T().text;
-  ctx.fillRect(mx - 1.5, by - 4, 3, 20);
+  if (T().pop) {
+    roundRect(ctx, mx - 2.5, by - 5, 5, 22, 2.5);
+    ctx.fill();
+  } else ctx.fillRect(mx - 1.5, by - 4, 3, 20);
   if (s.tick >= s.dayTicks && !s.finished) {
     // 延長中: 月が点滅
     if (Math.floor(now / 400) % 2 === 0) iconPhase(ctx, -1, bx + bw + 4, by + 6, 10);
@@ -891,7 +1170,7 @@ function drawPanel(
     const gx = PANEL_X + 26, gw = PANEL_W - 52, gy = 246;
     const max = th[2]! * 1.08;
     const xOf = (v: number): number => gx + Math.min(1, v / max) * gw;
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillStyle = T().pop ? '#eee7f5' : 'rgba(255,255,255,0.12)';
     roundRect(ctx, gx, gy - 4, gw, 8, 4);
     ctx.fill();
     ctx.fillStyle = T().accent;
@@ -1168,7 +1447,7 @@ function drawEditor(ctx: CanvasRenderingContext2D, a: DrawArgs): void {
       drawNumber(ctx, String(a.starGate), r.x + r.w / 2, r.y + 36, 14, T().text);
       const bw = r.w - 12;
       const frac = Math.max(0, Math.min(1, a.totalStars / a.starGate));
-      ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      ctx.fillStyle = T().pop ? 'rgba(43,45,66,0.15)' : 'rgba(255,255,255,0.15)';
       roundRect(ctx, r.x + 6, r.y + 42, bw, 5, 2.5);
       ctx.fill();
       ctx.fillStyle = '#ffd34d';
@@ -1289,7 +1568,7 @@ function drawFlow(ctx: CanvasRenderingContext2D, head: Rect, row: number, filled
  * 各窓の上に、選択中の行のカードの並び、下に「運んだ人数」と「取りこぼし」(見せ始めてからの数)。
  */
 function drawSimPreview(ctx: CanvasRenderingContext2D, r: Rect, p: Preview, now: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillStyle = T().pop ? WELL_POP : 'rgba(0,0,0,0.35)';
   roundRect(ctx, r.x, r.y, r.w, r.h, 12);
   ctx.fill();
   if (p.branches && p.branches.length > 0) {
@@ -1417,7 +1696,7 @@ function drawBranchView(ctx: CanvasRenderingContext2D, r: Rect, p: Preview, now:
   // 下段: いくつ目の分かれ道か(点)
   const n = p.branches!.length;
   for (let i = 0; i < n; i++) {
-    fillCircle(ctx, r.x + r.w / 2 + (i - (n - 1) / 2) * 14, r.y + r.h - 12, 4, i === p.bIndex ? T().text : 'rgba(255,255,255,0.25)');
+    fillCircle(ctx, r.x + r.w / 2 + (i - (n - 1) / 2) * 14, r.y + r.h - 12, 4, i === p.bIndex ? T().text : T().pop ? 'rgba(43,45,66,0.2)' : 'rgba(255,255,255,0.25)');
   }
 }
 
@@ -1505,7 +1784,7 @@ function drawMiniBuilding(ctx: CanvasRenderingContext2D, x: number, y: number, w
 
 /** 大きな再生の窓: 選んだカードの場面を大きく見せる(何も選んでいなければ点線の枠) */
 function drawPreview(ctx: CanvasRenderingContext2D, r: Rect, card: CardId | null, now: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillStyle = T().pop ? WELL_POP : 'rgba(0,0,0,0.35)';
   roundRect(ctx, r.x, r.y, r.w, r.h, 12);
   ctx.fill();
   if (!card) {
@@ -1577,7 +1856,7 @@ function drawResult(
   if (res.prevScore !== null && count >= 1) {
     const d = res.score - res.prevScore;
     const pct = res.prevScore > 0 ? (d / res.prevScore) * 100 : 0;
-    const col = d > 0 ? '#6fe08a' : d < 0 ? '#ff6b6b' : T().textDim;
+    const col = d > 0 ? (T().pop ? '#25a047' : '#6fe08a') : d < 0 ? (T().pop ? '#e5484d' : '#ff6b6b') : T().textDim;
     const txt = d === 0 ? '0' : `${d > 0 ? '+' : '-'}${Math.abs(d)}  (${d > 0 ? '+' : '-'}${Math.abs(pct).toFixed(1)}%)`;
     const y0 = p.y + 202;
     ctx.save();

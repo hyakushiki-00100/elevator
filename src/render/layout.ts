@@ -23,8 +23,9 @@ export interface Layout {
 }
 
 export function makeLayout(b: Building): Layout {
-  const top = 20;
-  const bottom = 20;
+  // 上は屋根、下は地面の分を空ける(A「ポップな昼の街」、2026-11-28)
+  const top = 30;
+  const bottom = 18;
   // スマホでも中の乗客が見えるよう、かごは広め(72 → 90。2026-11-20)
   const shaftW = 90;
   const gap = 14;
@@ -38,7 +39,7 @@ export function makeLayout(b: Building): Layout {
     floorH: (LOGICAL_H - top - bottom) / b.floors,
     shaftW,
     shaftX,
-    queueLeft: 44,
+    queueLeft: 64,
     queueRight: firstX - 18,
   };
 }

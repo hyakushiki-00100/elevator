@@ -91,6 +91,17 @@ export function starPath(ctx: CanvasRenderingContext2D, x: number, y: number, r:
 
 export function iconStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, filled: boolean): void {
   starPath(ctx, x, y, r);
+  if (theme().pop) {
+    // ポップ: 届いた星は黄色、届いていない星は薄い灰色。どちらも濃い縁
+    ctx.fillStyle = filled ? '#ffc93c' : '#dcd6e8';
+    ctx.fill();
+    ctx.strokeStyle = filled ? '#b9831a' : '#bdb5cf';
+    ctx.lineWidth = Math.max(1.2, r * 0.14);
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.lineJoin = 'miter';
+    return;
+  }
   if (filled) {
     ctx.fillStyle = '#ffd34d';
     ctx.fill();
@@ -196,6 +207,20 @@ export function iconCalendar(ctx: CanvasRenderingContext2D, x: number, y: number
 
 /** 指(手動で操作したことを示す) */
 export function iconFinger(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color = '#f5d0b0'): void {
+  if (theme().pop) {
+    // ポップ: 明るい地の上でも見えるよう、濃い縁の付いた角丸の指
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#3a2a20';
+    ctx.lineWidth = Math.max(1.5, r * 0.1);
+    roundRect(ctx, x - r * 0.42, y - r * 0.77, r * 0.84, r * 1.52, r * 0.42);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(58,42,32,0.45)';
+    ctx.beginPath();
+    roundRect(ctx, x - r * 0.24, y - r * 0.66, r * 0.48, r * 0.36, r * 0.12);
+    ctx.stroke();
+    return;
+  }
   fillCircle(ctx, x, y - r * 0.35, r * 0.42, color);
   ctx.fillStyle = color;
   ctx.fillRect(x - r * 0.42, y - r * 0.35, r * 0.84, r * 1.1);

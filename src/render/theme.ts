@@ -2,7 +2,7 @@
 // カードの色はどのテーマでも同じ(覚えた色が変わると混乱するため: cards.ts)。
 
 export interface Theme {
-  name: 'dark' | 'light' | 'retro' | 'metal' | 'steel' | 'brass' | 'led';
+  name: 'dark' | 'light' | 'retro' | 'metal' | 'steel' | 'brass' | 'led' | 'pop';
   bg: string;
   bandA: string;
   bandB: string;
@@ -50,6 +50,11 @@ export interface Theme {
   glow: number;
   /** 数字を7セグメント表示(電卓・古い階数表示のような数字)で描く */
   segment: boolean;
+  /**
+   * A「ポップな昼の街」(2026-11-28 ユーザー決定)の描き方: 空と雲・地面・建物の外枠と屋根・階の札・
+   * 顔のある人と行き先の吹き出し・白いかご・白い角丸のパネル。なければ従来の描き方
+   */
+  pop?: boolean;
 }
 
 const FLOOR_VIVID = ['#ef4b5f', '#4cc26a', '#f2c744', '#4f7ff0', '#f28b3a', '#a35be0', '#3fd3d3', '#ec5fc0', '#a8d63a', '#e9a8a8'];
@@ -123,10 +128,27 @@ export const THEMES: Record<Theme['name'], Theme> = {
     floorColors: FLOOR_VIVID, phaseColors: ['#8a5a20', '#2f5a7a', '#5a3a7a'],
     font: 'ui-monospace, Menlo, Consolas, monospace', floorNumber: '#ff9a2e', pixel: 1, metal: true, metalStrength: 0.8, glow: 12, segment: true,
   },
+  // A ポップな昼の街(2026-11-28 ユーザー決定。CrazyGames の2回目の不採用の後の見た目の作り直し)
+  pop: {
+    name: 'pop', bg: '#a8e2ff', bandA: '#fff4e0', bandB: '#ffe9c7',
+    lookBands: {
+      plain: ['#fff4e0', '#ffe9c7'], // クリーム色のビル
+      office: ['#e6f1ff', '#d8e8fb'], // 水色がかった白(ガラスのオフィス)
+      department: ['#fff0f0', '#ffe2df'], // 桃色がかった白(お店)
+      hotel: ['#f6ecff', '#ecdffb'], // 薄紫(ホテルの廊下)
+    },
+    shaft: '#5a6b85', floorLine: '#f0c99a',
+    panelBg: '#ffffff', dialogBg: '#ffffff', button: '#eef0f6', buttonActive: '#ff7a2f',
+    text: '#2b2d42', textDim: 'rgba(43,45,66,0.45)', accent: '#ff7a2f', info: '#3a8fd8',
+    carBody: '#ffffff', carInner: '#f3f6fb', door: '#cfd8e6', dim: 'rgba(40,60,90,0.45)', highlightRgb: '255,122,47',
+    floorColors: FLOOR_VIVID, phaseColors: ['#ffb547', '#58c4ff', '#a98bff'],
+    font: 'ui-rounded, "Arial Rounded MT Bold", "Nunito", "Varela Round", "Trebuchet MS", sans-serif', floorNumber: '#ffffff', pixel: 1, metal: false, metalStrength: 1, glow: 0, segment: false,
+    pop: true,
+  },
 };
 
-/** 本番の見た目: D4「黒とLED」(2026-11-19 ユーザー決定)。ほかのテーマは見本として残す(?theme= で切り替え) */
-let current: Theme = THEMES.led;
+/** 本番の見た目: A「ポップな昼の街」(2026-11-28 ユーザー決定。それまでは D4「黒とLED」)。ほかのテーマは見本として残す(?theme= で切り替え) */
+let current: Theme = THEMES.pop;
 
 export function theme(): Theme {
   return current;

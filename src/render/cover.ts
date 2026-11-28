@@ -2,13 +2,16 @@
 // 画面写真そのままではなく、ゲームの要素で組み立てた絵にする。docs.crazygames.com/requirements/game-covers)。
 // 撮影専用ビルドで ?cover=landscape|portrait|square を付けて開くと、この絵だけを描く(scripts/promo.ts が撮る)。
 import { drawCard } from './cards.ts';
-import { drawNumber, fillCircle, roundRect } from './icons.ts';
+import { fillCircle, roundRect } from './icons.ts';
+import { OUTLINE, drawDestBubble, drawFace, drawPopBody, drawRiderFace, popBodyHeight } from './pop.ts';
 import { floorColor } from './render.ts';
+import { theme } from './theme.ts';
 
 export type CoverKind = 'landscape' | 'portrait' | 'square' | 'itch';
 
 const ELEV = ['#4fc3f7', '#f06292'];
-const ACCENT = '#ff9a2e';
+const ACCENT = '#ff7a2f';
+const FONT = theme().font;
 
 interface Box { x: number; y: number; w: number; h: number }
 
@@ -46,88 +49,119 @@ function layout(kind: CoverKind, W: number, H: number): { title: Box; building: 
   };
 }
 
-/** 人の形(頭と胴)。cx: 中心、foot: 足元、r: 大きさ */
-function person(ctx: CanvasRenderingContext2D, cx: number, foot: number, r: number, color: string): void {
-  ctx.fillStyle = color;
-  roundRect(ctx, cx - r * 0.62, foot - r * 1.5, r * 1.24, r * 1.5, r * 0.4);
-  ctx.fill();
-  fillCircle(ctx, cx, foot - r * 1.5 - r * 0.62, r * 0.58, color);
-}
-
+/** 建物(A「ポップな昼の街」: 外枠と屋根・クリーム色の壁・窓・階の札・顔のある人・白いかご) */
 function drawBuilding(ctx: CanvasRenderingContext2D, b: Box): void {
   const floors = 7;
-  const fh = b.h / floors;
-  ctx.fillStyle = '#0d0d0f';
-  roundRect(ctx, b.x, b.y, b.w, b.h, 10);
+  const roof = b.h * 0.06;
+  const fh = (b.h - roof) / floors;
+  const top = b.y + roof;
+  const frame = '#e86a4a';
+  const pad = b.w * 0.02;
+  // 地面
+  ctx.fillStyle = '#6bcf6b';
+  roundRect(ctx, b.x - b.w * 0.06, b.y + b.h - 2, b.w * 1.12, b.h * 0.05, b.h * 0.02);
   ctx.fill();
-  const shaftW = b.w * 0.16;
-  const shaftX = [b.x + b.w - shaftW * 2 - b.w * 0.05, b.x + b.w - shaftW - b.w * 0.03];
+  // 外枠と屋根
+  ctx.save();
+  ctx.shadowColor = 'rgba(30,60,100,0.3)';
+  ctx.shadowBlur = b.w * 0.04;
+  ctx.shadowOffsetY = b.w * 0.012;
+  ctx.fillStyle = frame;
+  roundRect(ctx, b.x, b.y, b.w, b.h, b.w * 0.03);
+  ctx.fill();
+  ctx.restore();
+  const sw = b.w * 0.2;
+  ctx.fillStyle = '#ffffff';
+  roundRect(ctx, b.x + b.w / 2 - sw / 2, b.y + roof * 0.18, sw, roof * 0.64, roof * 0.32);
+  ctx.fill();
+  ['#ef4b5f', '#f2c744', '#4f7ff0'].forEach((c, i) => fillCircle(ctx, b.x + b.w / 2 + (i - 1) * sw * 0.26, b.y + roof * 0.5, roof * 0.18, c));
+  const inX = b.x + pad;
+  const inW = b.w - pad * 2;
+  const shaftW = inW * 0.17;
+  const shaftX = [inX + inW - shaftW * 2 - inW * 0.04, inX + inW - shaftW - inW * 0.015];
+  const badgeW = inW * 0.07;
   for (let f = 0; f < floors; f++) {
-    const y = b.y + (floors - 1 - f) * fh;
-    // ゲームの中のオフィスと同じ紺の壁と天井の明かり(2026-11-25 見た目の手直しに合わせた)
-    ctx.fillStyle = f % 2 === 0 ? '#14243a' : '#182a42';
-    ctx.fillRect(b.x, y, b.w, fh - 2);
-    const g = ctx.createLinearGradient(0, y, 0, y + fh * 0.6);
-    g.addColorStop(0, 'rgba(255,240,210,0.12)');
-    g.addColorStop(1, 'rgba(255,240,210,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(b.x, y, b.w, fh * 0.6);
+    const y = top + (floors - 1 - f) * fh;
+    ctx.fillStyle = f % 2 === 0 ? '#fff4e0' : '#ffe9c7';
+    ctx.fillRect(inX, y, inW, fh);
+    // 窓
+    const ww = inW * 0.085;
+    for (let x = inX + badgeW + inW * 0.05; x + ww < shaftX[0]! - inW * 0.02; x += ww * 1.75) {
+      ctx.fillStyle = '#bfe9ff';
+      roundRect(ctx, x, y + fh * 0.1, ww, fh * 0.34, ww * 0.12);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.fillRect(x + ww * 0.14, y + fh * 0.14, ww * 0.14, fh * 0.26);
+    }
+    ctx.fillStyle = '#f0c99a';
+    ctx.fillRect(inX, y + fh - fh * 0.04, inW, fh * 0.04);
+    // 階の札
+    const bh = fh * 0.42;
     ctx.fillStyle = floorColor(f);
-    ctx.fillRect(b.x, y, b.w * 0.012, fh - 2);
-    // オフィスの窓
-    ctx.fillStyle = 'rgba(140,190,255,0.14)';
-    for (let x = b.x + b.w * 0.08; x < shaftX[0]! - b.w * 0.12; x += b.w * 0.11) ctx.fillRect(x, y + fh * 0.18, b.w * 0.08, fh * 0.3);
+    roundRect(ctx, inX + inW * 0.01, y + (fh - bh) / 2, badgeW, bh, bh * 0.28);
+    ctx.fill();
+    ctx.font = `bold ${bh * 0.7}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(String(f + 1), inX + inW * 0.01 + badgeW / 2, y + fh / 2 + 1);
   }
   for (const sx of shaftX) {
-    ctx.fillStyle = '#050505';
-    ctx.fillRect(sx, b.y, shaftW, b.h);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(sx + shaftW / 2 - 1.5, b.y, 3, b.h);
+    ctx.fillStyle = '#5a6b85';
+    ctx.fillRect(sx, top, shaftW, fh * floors);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(sx + shaftW * 0.08, top, shaftW * 0.04, fh * floors);
+    ctx.fillRect(sx + shaftW * 0.88, top, shaftW * 0.04, fh * floors);
   }
-  // 待っている人(行き先の色)
-  const r = fh * 0.17;
-  const waits: [number, number[]][] = [[0, [3, 5, 6, 2, 4]], [3, [0, 6]], [5, [0, 1, 0]], [2, [6]]];
-  for (const [f, dests] of waits) {
-    const foot = b.y + (floors - f) * fh - fh * 0.1;
+  // 待っている人(行き先の色、表情、吹き出し)
+  const r = fh * 0.165;
+  const waits: [number, number[], number[]][] = [[0, [3, 5, 6, 2, 4], [0, 0, 1, 0, 0]], [3, [0, 6], [2, 1]], [5, [0, 1, 0], [0, 0, 1]], [2, [6], [0]]];
+  for (const [f, dests, moods] of waits) {
+    const foot = top + (floors - f) * fh - fh * 0.07;
     dests.forEach((d, i) => {
-      const cx = shaftX[0]! - b.w * 0.06 - i * r * 2.6;
-      person(ctx, cx, foot, r, floorColor(d));
-      drawNumber(ctx, String(d + 1), cx, foot - r * 3.0, Math.max(14, r * 1.6), '#e8e8e8');
+      const cx = shaftX[0]! - inW * 0.05 - i * r * 2.6;
+      drawPopBody(ctx, cx, foot, r, floorColor(d), moods[i] as 0 | 1 | 2);
+      drawDestBubble(ctx, cx, foot - popBodyHeight(r) - r * 0.4, Math.max(12, r * 1.3), d, floorColor(d));
     });
   }
-  // かご(エレベーターの色の縁、上に階数表示)
+  // かご(白い角丸、エレベーターの色の太い縁、上に階数表示)
   const cars: [number, number][] = [[0, 3.3], [1, 1]];
   for (const [i, pos] of cars) {
     const sx = shaftX[i]!;
-    const cy = b.y + (floors - 1 - pos) * fh + fh * 0.06;
-    const ch = fh * 0.88;
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(sx + shaftW / 2 - 1.5, b.y, 3, cy - b.y);
-    ctx.fillStyle = '#5f6670';
-    roundRect(ctx, sx + 4, cy, shaftW - 8, ch, 8);
+    const cy = top + (floors - 1 - pos) * fh + fh * 0.07;
+    const ch = fh * 0.86;
+    ctx.fillStyle = 'rgba(20,28,44,0.55)';
+    ctx.fillRect(sx + shaftW / 2 - 1.5, top, 3, cy - top);
+    ctx.fillStyle = '#ffffff';
+    roundRect(ctx, sx + shaftW * 0.05, cy, shaftW * 0.9, ch, shaftW * 0.12);
     ctx.fill();
-    ctx.save();
-    ctx.shadowColor = ELEV[i]!;
-    ctx.shadowBlur = 24;
     ctx.strokeStyle = ELEV[i]!;
-    ctx.lineWidth = Math.max(4, shaftW * 0.05);
+    ctx.lineWidth = Math.max(4, shaftW * 0.06);
+    roundRect(ctx, sx + shaftW * 0.08, cy + shaftW * 0.03, shaftW * 0.84, ch - shaftW * 0.06, shaftW * 0.1);
     ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = '#22262c';
-    roundRect(ctx, sx + 12, cy + 8, shaftW - 24, ch - 16, 5);
+    ctx.fillStyle = '#eef3fa';
+    roundRect(ctx, sx + shaftW * 0.16, cy + shaftW * 0.1, shaftW * 0.68, ch - shaftW * 0.18, shaftW * 0.06);
     ctx.fill();
-    // 乗っている人
-    for (let k = 0; k < 3; k++) fillCircle(ctx, sx + shaftW * (0.3 + k * 0.2), cy + ch - r * 1.4, r * 0.62, floorColor((k * 3 + i * 2) % 7));
+    // 乗っている人(顔の丸)
+    for (let k = 0; k < 3; k++) {
+      const px = sx + shaftW * (0.3 + k * 0.2);
+      const py = cy + ch - r * 1.5;
+      drawRiderFace(ctx, px, py, r * 0.7, floorColor((k * 3 + i * 2) % 7));
+      drawFace(ctx, px, py, r * 0.55, 0);
+    }
     // 階数表示
-    const iw = shaftW * 0.6, ih = fh * 0.3;
-    ctx.fillStyle = '#050505';
-    roundRect(ctx, sx + shaftW / 2 - iw / 2, cy - ih - 6, iw, ih, 5);
+    const iw = shaftW * 0.62, ih = fh * 0.26;
+    ctx.fillStyle = OUTLINE;
+    roundRect(ctx, sx + shaftW / 2 - iw / 2, cy - ih - 6, iw, ih, ih * 0.35);
     ctx.fill();
-    drawNumber(ctx, String(Math.round(pos) + 1), sx + shaftW / 2 + iw * 0.18, cy - 10, Math.max(14, ih * 0.8), ACCENT);
-    ctx.fillStyle = ACCENT;
-    const tx = sx + shaftW / 2 - iw * 0.22, ty = cy - ih / 2 - 6;
+    ctx.font = `bold ${ih * 0.72}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd34d';
+    ctx.fillText(String(Math.round(pos) + 1), sx + shaftW / 2 + iw * 0.18, cy - ih / 2 - 5);
+    const tx = sx + shaftW / 2 - iw * 0.2, ty = cy - ih / 2 - 6;
     ctx.beginPath();
-    ctx.moveTo(tx, ty - ih * 0.28); ctx.lineTo(tx + ih * 0.28, ty + ih * 0.2); ctx.lineTo(tx - ih * 0.28, ty + ih * 0.2);
+    ctx.moveTo(tx, ty - ih * 0.26); ctx.lineTo(tx + ih * 0.26, ty + ih * 0.18); ctx.lineTo(tx - ih * 0.26, ty + ih * 0.18);
     ctx.closePath();
     ctx.fill();
   }
@@ -140,18 +174,23 @@ function drawTitle(ctx: CanvasRenderingContext2D, b: Box, kind: CoverKind): void
   let size = b.h / lines.length;
   ctx.font = `900 ${size}px ${family}`;
   const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-  if (widest > b.w) size *= b.w / widest;
+  if (widest > b.w * 0.96) size *= (b.w * 0.96) / widest;
   size = Math.min(size, (b.h / lines.length) * 0.92);
   ctx.font = `900 ${size}px ${family}`;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = kind === 'landscape' ? 'left' : 'center';
-  const x = kind === 'landscape' ? b.x : b.x + b.w / 2;
+  ctx.lineJoin = 'round';
+  const x = kind === 'landscape' ? b.x + size * 0.06 : b.x + b.w / 2;
   lines.forEach((l, i) => {
     const y = b.y + size * (i + 0.9);
+    // 濃い縁と下の影で、明るい空の上でも読めるように
     ctx.save();
-    ctx.shadowColor = ACCENT;
-    ctx.shadowBlur = size * 0.25;
-    ctx.fillStyle = i === lines.length - 1 && kind === 'landscape' ? ACCENT : '#fff3e0';
+    ctx.fillStyle = 'rgba(30,50,90,0.25)';
+    ctx.fillText(l, x, y + size * 0.07);
+    ctx.lineWidth = size * 0.14;
+    ctx.strokeStyle = OUTLINE;
+    ctx.strokeText(l, x, y);
+    ctx.fillStyle = i === lines.length - 1 && kind === 'landscape' ? ACCENT : '#ffffff';
     ctx.fillText(l, x, y);
     ctx.restore();
   });
@@ -168,7 +207,7 @@ function drawCards(ctx: CanvasRenderingContext2D, b: Box): void {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(angle);
-    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowColor = 'rgba(30,50,90,0.4)';
     ctx.shadowBlur = 20;
     ctx.shadowOffsetY = 8;
     drawCard(ctx, c, -cw / 2, -ch / 2, cw, ch, { t: 0.4 });
@@ -177,11 +216,27 @@ function drawCards(ctx: CanvasRenderingContext2D, b: Box): void {
 }
 
 export function drawCover(ctx: CanvasRenderingContext2D, W: number, H: number, kind: CoverKind): void {
-  const g = ctx.createRadialGradient(W * 0.6, H * 0.4, 0, W * 0.6, H * 0.4, Math.max(W, H) * 0.8);
-  g.addColorStop(0, '#2a1a06');
-  g.addColorStop(1, '#050505');
+  // 昼の空(上から下へ明るく)と、太陽・雲
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#5cc4ff');
+  g.addColorStop(1, '#d4f2ff');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
+  const u = Math.min(W, H);
+  const sun = ctx.createRadialGradient(W * 0.9, H * 0.1, 0, W * 0.9, H * 0.1, u * 0.2);
+  sun.addColorStop(0, 'rgba(255,240,170,0.95)');
+  sun.addColorStop(0.35, 'rgba(255,225,120,0.55)');
+  sun.addColorStop(1, 'rgba(255,225,120,0)');
+  ctx.fillStyle = sun;
+  ctx.fillRect(0, 0, W, H);
+  const cloud = (cx: number, cy: number, s: number): void => {
+    for (const [dx, dy, r] of [[-1, 0.1, 0.55], [-0.35, -0.2, 0.75], [0.35, -0.05, 0.62], [0.95, 0.15, 0.45]] as const) {
+      fillCircle(ctx, cx + dx * s, cy + dy * s, r * s, 'rgba(255,255,255,0.92)');
+    }
+  };
+  cloud(W * 0.62, H * 0.08, u * 0.05);
+  cloud(W * 0.2, H * 0.9, u * 0.06);
+  cloud(W * 0.85, H * 0.55, u * 0.04);
   const l = layout(kind, W, H);
   drawBuilding(ctx, l.building);
   drawCards(ctx, l.cards);
