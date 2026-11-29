@@ -78,7 +78,11 @@ CrazyGames は不採用の具体的な理由を書かない。開発者の報告
 | 8 | 案3 ラッシュアワー | 似た作品が多い |
 
 ### 片っ端から試すときの注意
-- **CrazyGames に毎回出すのは避ける。** 決まりに合わないゲームを何度も出すと、その後の投稿が制限されることがある(検索結果の要約で見た。原文は未確認。確信度:中)。
+- **CrazyGames に毎回出すのは避ける。** 公式の説明で確かめた原文(2026-11-29):
+  - ゲームプレイの要件(docs.crazygames.com/requirements/gameplay/):「Developers who repeatedly submit non-compliant games may face restrictions on future submissions.」(決まりに合わないゲームを繰り返し出す開発者は、その後の投稿が制限されることがある)
+  - FAQ「Can I submit a game again if it didn't make it through the first time?」:「Absolutely, as long as you've made clear improvements to the game.」「If you resubmit the same game with only small tweaks, the outcome will most likely be the same.」(明らかな改善があれば出し直せる。小さな手直しだけなら、結果はおそらく同じ)。回数の上限や待つ期間は書かれていない。
+  - 解釈(推測):「non-compliant」は要件(技術・内容など)に合わないことを指すと読める。品質で不採用になったゲームが、これに当たるかは書かれていない。開発者規約(PDF)はこの環境から読めず、未確認。
+
 - 案ごとにブランチと試作を分け、まずは itch.io(または自分で遊ぶ・知り合いに見せる)で「最初の1分で面白さが伝わるか」を確かめる。良いものだけを CrazyGames に出す。
 - 試作は1案2〜4日を目安に、5分遊べる範囲だけ作る。
 
