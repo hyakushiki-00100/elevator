@@ -86,6 +86,10 @@ CrazyGames は不採用の具体的な理由を書かない。開発者の報告
 - 案ごとにブランチと試作を分け、まずは itch.io(または自分で遊ぶ・知り合いに見せる)で「最初の1分で面白さが伝わるか」を確かめる。良いものだけを CrazyGames に出す。
 - 試作は1案2〜4日を目安に、5分遊べる範囲だけ作る。
 
+## 進み具合(2026-11-30)
+- 案5「ルール対決」:試作済み(`?vs=1`、`npm run build:vs`、`out/release/rule-the-lift-vs.zip`)。詳細は CLAUDE.md 5.10節。
+- 倉庫ゲーム(仮。ロボ+ドローン):試作済み(`warehouse.html`、`out/release/warehouse-prototype.zip`)。詳細は CLAUDE.md 5.10節。
+
 ## 出典
 - CrazyGames 品質ガイドライン: https://docs.crazygames.com/requirements/quality/
 - CrazyGames ゲームプレイの要件: https://docs.crazygames.com/requirements/gameplay/
