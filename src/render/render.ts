@@ -4,7 +4,7 @@ import { STORY_LOOP_MS, storyAt } from './story.ts';
 import { BRANCH_FREEZE, type Branch, type Preview } from '../ui/preview.ts';
 import type { Elevator } from '../sim/elevator.ts';
 import type { Passenger } from '../sim/passenger.ts';
-import { PENALTY_PER_MISS, type ScoreResult } from '../sim/score.ts';
+import { computeScore, PENALTY_PER_MISS, type ScoreResult } from '../sim/score.ts';
 import type { SimState } from '../sim/sim.ts';
 import type { CardId } from '../sim/rules.ts';
 import {
@@ -15,7 +15,7 @@ import {
 import { CARD_LOOP_MS, drawCard, drawEmptySlot } from './cards.ts';
 import { theme } from './theme.ts';
 import {
-  drawDestBubble, drawFloorBadge, drawFloorDecorPop, drawFloorDoor, drawFrameAndRoof, drawGround, drawPopBody, drawRiderFace, drawSky, moodOf, popBodyHeight, OUTLINE,
+  drawCrown, drawPlayerFace, drawRivalFace, drawDestBubble, drawFloorBadge, drawFloorDecorPop, drawFloorDoor, drawFrameAndRoof, drawGround, drawPopBody, drawRiderFace, drawSky, moodOf, popBodyHeight, OUTLINE,
 } from './pop.ts';
 import {
   drawBuildingIcon, drawCarIcon, iconTrash, iconLevel, iconNote, drawNumber, drawPointer, fillCircle, iconShare, iconSpeaker, iconCalendar, iconCheck, iconClock, iconCross, iconFinger, iconPhase, iconPlay, iconRetry, iconStar, roundRect,
@@ -55,6 +55,14 @@ export interface Effect {
 
 export type Mode = 'ready' | 'playing' | 'result';
 
+/** ルール対決: ライバルの見せ方に使うもの */
+export interface RivalView {
+  state: SimState;
+  rules: readonly (readonly CardId[])[];
+  /** ライバルの正式な点(20日平均)。編集画面で目標として見せる */
+  target: number;
+}
+
 /** 1日の終わりの正式な結果 */
 export interface DayResult {
   /** 正式な点と星 */
@@ -70,6 +78,8 @@ export interface DayResult {
   prevScore: number | null;
   /** 自己ベストを更新したか(前に遊んだことがあり、それより高いとき) */
   newBest: boolean;
+  /** ルール対決: ライバルの点(正式な結果と同じ数え方。手動の日はライバルのその日の点)。対決していなければ null */
+  rivalScore?: number | null;
 }
 
 export interface DrawArgs {
@@ -141,6 +151,10 @@ export interface DrawArgs {
   adBusy: boolean;
   /** 1日目の最初の数回: 待っている人の階を指で示す */
   playHint: boolean;
+  /** ルール対決(案5の試作): ライバルのビルの状態・ルール・正式な点(なければ null) */
+  rival?: RivalView | null;
+  /** ルール対決: ステージごとに、自己ベストでライバルに勝っているか(ステージの選択ボタンに王冠) */
+  rivalBeaten?: readonly boolean[] | null;
   /** performance.now() 相当(点滅などの演出用。simには影響しない) */
   now: number;
 }
@@ -176,7 +190,7 @@ export function draw(a: DrawArgs): void {
   });
   drawEffects(ctx, l, a.effects, a.now);
   if (a.mode === 'playing' && a.playHint) drawPlayHint(ctx, l, s, a.now);
-  drawPanel(ctx, s, a.score, a.starThresholds, a.now);
+  drawPanel(ctx, s, a.score, a.starThresholds, a.now, a.rival ?? null);
 
   if (a.mode === 'ready') {
     if (a.unlocked.length === 0) drawStart(ctx, a.now);
@@ -1098,7 +1112,7 @@ function drawEffects(ctx: CanvasRenderingContext2D, l: Layout, effects: readonly
 }
 
 function drawPanel(
-  ctx: CanvasRenderingContext2D, s: SimState, sc: ScoreResult, th: readonly [number, number, number], now: number,
+  ctx: CanvasRenderingContext2D, s: SimState, sc: ScoreResult, th: readonly [number, number, number], now: number, rival: RivalView | null = null,
 ): void {
   if (T().pop) {
     // 白い角丸に、やわらかい影
@@ -1144,6 +1158,10 @@ function drawPanel(
   if (s.tick >= s.dayTicks && !s.finished) {
     // 延長中: 月が点滅
     if (Math.floor(now / 400) % 2 === 0) iconPhase(ctx, -1, bx + bw + 4, by + 6, 10);
+  }
+  if (rival) {
+    drawVersusPanel(ctx, sc, th, rival, now);
+    return;
   }
 
   // 数字の行: 運んだ / 取りこぼし / 平均待ち時間(横に3つ並べ、下のカードに場所を空ける)
@@ -1219,6 +1237,62 @@ function drawPanel(
     if (multi) drawCarIcon(ctx, PANEL_X + 10, ry + ch / 2 - 14, 20, 28, elevatorColor(e.id));
     ry += ch + gap;
   }
+}
+
+/**
+ * ルール対決のパネル(案5の試作、2026-11-30): 上に自分とライバルの点の競争の棒、下にライバルのカードと、
+ * ライバルのビル(同じ乗客が来る、もう1つの建物)を小さく動かして見せる
+ */
+function drawVersusPanel(
+  ctx: CanvasRenderingContext2D, sc: ScoreResult, th: readonly [number, number, number], rv: RivalView, now: number,
+): void {
+  const rs = computeScore(rv.state.stats, th).score;
+  const max = Math.max(th[2] * 1.08, sc.score, rs, 1);
+  const fx = PANEL_X + 30;
+  const bx0 = PANEL_X + 54;
+  const bx1 = PANEL_X + PANEL_W - 84;
+  const rows = [
+    { y: 124, score: sc.score, color: T().accent, you: true },
+    { y: 172, score: rs, color: '#7b57b8', you: false },
+  ];
+  const lead = sc.score === rs ? 0 : sc.score > rs ? 1 : -1;
+  for (const r of rows) {
+    const winning = r.you ? lead > 0 : lead < 0;
+    const losing = r.you ? lead < 0 : lead > 0;
+    const mood = winning ? 0 : losing ? 2 : 1;
+    if (r.you) drawPlayerFace(ctx, fx, r.y, 17, mood);
+    else drawRivalFace(ctx, fx, r.y, 17, mood);
+    if (winning && sc.score + rs > 0) drawCrown(ctx, fx, r.y - 27 + Math.sin(now / 250) * 1.5, 9);
+    ctx.fillStyle = '#eee7f5';
+    roundRect(ctx, bx0, r.y - 8, bx1 - bx0, 16, 8);
+    ctx.fill();
+    ctx.fillStyle = r.color;
+    roundRect(ctx, bx0, r.y - 8, Math.max(16, (bx1 - bx0) * Math.min(1, r.score / max)), 16, 8);
+    ctx.fill();
+    drawNumber(ctx, String(r.score), PANEL_X + PANEL_W - 14, r.y + 9, 24, r.you ? T().accent : '#7b57b8', 'right');
+  }
+  // 自分の棒の上に、星の閾値
+  for (let i = 0; i < 3; i++) iconStar(ctx, bx0 + (bx1 - bx0) * Math.min(1, th[i]! / max), 101, 7, sc.score >= th[i]!);
+  ctx.fillStyle = T().floorLine;
+  ctx.fillRect(PANEL_X + 20, 198, PANEL_W - 40, 2);
+  // ライバルのカード(かごの色の印+カード)を1行に
+  const cw = 26, ch = 34, gap = 4;
+  let total = 0;
+  rv.rules.forEach((row) => { total += 16 + row.length * (cw + gap) + 8; });
+  let x = PANEL_X + PANEL_W / 2 - total / 2;
+  const cy = 208;
+  rv.rules.forEach((row, i) => {
+    drawCarIcon(ctx, x, cy + 6, 12, 22, elevatorColor(i));
+    x += 16;
+    row.forEach((c, k) => drawCard(ctx, c, x + k * (cw + gap), cy, cw, ch, { active: rv.state.elevators[i]?.ruleIndex === k }));
+    x += row.length * (cw + gap) + 8;
+  });
+  // ライバルのビル
+  const mx = PANEL_X + 12, my = 252, mw = PANEL_W - 24, mh = LOGICAL_H - 16 - 10 - my;
+  ctx.fillStyle = T().pop ? WELL_POP : 'rgba(0,0,0,0.35)';
+  roundRect(ctx, mx - 4, my - 4, mw + 8, mh + 8, 10);
+  ctx.fill();
+  drawMiniBuilding(ctx, mx, my, mw, mh, rv.state);
 }
 
 /**
@@ -1412,6 +1486,12 @@ function drawEditor(ctx: CanvasRenderingContext2D, a: DrawArgs): void {
   // 大きな再生の窓
   if (a.simPreview) drawSimPreview(ctx, EDITOR_PREVIEW, a.simPreview, a.now);
   else drawPreview(ctx, EDITOR_PREVIEW, a.previewCard, a.now);
+  if (a.rival) {
+    // ルール対決: 窓の左上に、このステージのライバルと、その点(倒す目標)
+    const r = EDITOR_PREVIEW;
+    drawRivalFace(ctx, r.x + 26, r.y + 30, 16);
+    drawNumber(ctx, String(a.rival.target), r.x + 48, r.y + 38, 18, '#7b57b8', 'left');
+  }
 
   // ルールの共有(書き出し・読み込み)
   for (const [b, dir] of [[SHARE_EXPORT_BUTTON, 'out'], [SHARE_IMPORT_BUTTON, 'in']] as const) {
@@ -1434,6 +1514,7 @@ function drawEditor(ctx: CanvasRenderingContext2D, a: DrawArgs): void {
         drawBuildingIcon(ctx, r.x + 7, r.y + 5, r.w - 14, 30, shape.floors, shape.elevators, ELEVATOR_COLORS, fg);
       }
       for (let k = 0; k < 3; k++) iconStar(ctx, r.x + r.w / 2 + (k - 1) * 11, r.y + 44, 4.5, (a.bestStars[i] ?? 0) > k);
+      if (a.rivalBeaten?.[i]) drawCrown(ctx, r.x + r.w - 4, r.y + 2, 6);
     }
     // 次のステージ(星の合計で開く): 暗いボタンに、必要な星の数と、今の合計までの進み具合の棒(2026-11-25)
     if (a.starGate !== null && a.stagesOpen < a.stageShapes.length) {
@@ -1853,7 +1934,26 @@ function drawResult(
   drawNumber(ctx, String(shown), cx, p.y + 170, 52, T().accent);
   // 前回のこのステージの点との差(上向き三角=上がった・緑 / 下向き=下がった・赤 / 横棒=同じ)。
   // カードを変えた効果が数字で分かるように(2026-11-27、ユーザー決定「1」)。点が数え上がった後に出す
-  if (res.prevScore !== null && count >= 1) {
+  if (res.rivalScore != null && count >= 1) {
+    // ルール対決: 自分の点 > / < / = ライバルの点。勝った側の頭に王冠
+    const y0 = p.y + 206;
+    const win = res.score > res.rivalScore ? 1 : res.score < res.rivalScore ? -1 : 0;
+    drawPlayerFace(ctx, cx - 150, y0, 15, win > 0 ? 0 : win < 0 ? 2 : 1);
+    drawRivalFace(ctx, cx + 150, y0, 15, win < 0 ? 0 : win > 0 ? 2 : 1);
+    if (win !== 0) drawCrown(ctx, win > 0 ? cx - 150 : cx + 150, y0 - 24, 9);
+    drawNumber(ctx, String(res.score), cx - 22, y0 + 8, 22, T().accent, 'right');
+    drawNumber(ctx, String(res.rivalScore), cx + 22, y0 + 8, 22, '#7b57b8', 'left');
+    // 不等号(勝ち=緑、負け=赤)
+    ctx.strokeStyle = win > 0 ? '#25a047' : win < 0 ? '#e5484d' : T().textDim;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (win > 0) { ctx.moveTo(cx - 7, y0 - 9); ctx.lineTo(cx + 7, y0); ctx.lineTo(cx - 7, y0 + 9); }
+    else if (win < 0) { ctx.moveTo(cx + 7, y0 - 9); ctx.lineTo(cx - 7, y0); ctx.lineTo(cx + 7, y0 + 9); }
+    else { ctx.moveTo(cx - 7, y0 - 4); ctx.lineTo(cx + 7, y0 - 4); ctx.moveTo(cx - 7, y0 + 4); ctx.lineTo(cx + 7, y0 + 4); }
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  } else if (res.prevScore !== null && count >= 1) {
     const d = res.score - res.prevScore;
     const pct = res.prevScore > 0 ? (d / res.prevScore) * 100 : 0;
     const col = d > 0 ? (T().pop ? '#25a047' : '#6fe08a') : d < 0 ? (T().pop ? '#e5484d' : '#ff6b6b') : T().textDim;

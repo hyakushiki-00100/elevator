@@ -264,3 +264,79 @@ export function drawRiderFace(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.fill();
   ctx.stroke();
 }
+
+/** ルール対決: プレイヤーの顔(橙の帽子、にこにこ)。win で口を大きく笑わせる */
+export function drawPlayerFace(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, mood: 0 | 1 | 2 = 0): void {
+  ctx.fillStyle = SKIN;
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = Math.max(1.5, r * 0.12);
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // 帽子(橙)
+  ctx.fillStyle = '#ff7a2f';
+  ctx.beginPath();
+  ctx.arc(x, y - r * 0.15, r * 1.0, Math.PI * 1.08, Math.PI * 1.92);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillRect(x - r * 0.2, y - r * 0.62, r * 1.25, r * 0.22);
+  drawFace(ctx, x, y + r * 0.15, r * 0.8, mood);
+}
+
+/** ルール対決: ライバルの顔(紫の髪、つり上がった眉、サングラス) */
+export function drawRivalFace(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, mood: 0 | 1 | 2 = 0): void {
+  ctx.fillStyle = '#ffd2b8';
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = Math.max(1.5, r * 0.12);
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // とがった髪(紫)
+  ctx.fillStyle = '#7b57b8';
+  ctx.beginPath();
+  ctx.moveTo(x - r * 1.0, y - r * 0.15);
+  for (let k = 0; k <= 4; k++) {
+    const t = k / 4;
+    const px = x - r + t * 2 * r;
+    ctx.lineTo(px - r * 0.18, y - r * (0.75 + 0.35 * Math.sin(Math.PI * t)));
+    ctx.lineTo(px + r * 0.1, y - r * (1.25 + 0.25 * Math.sin(Math.PI * t)));
+  }
+  ctx.lineTo(x + r * 1.0, y - r * 0.15);
+  ctx.arc(x, y, r, -0.15, Math.PI + 0.15, true);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // サングラス
+  ctx.fillStyle = OUTLINE;
+  roundRect(ctx, x - r * 0.78, y - r * 0.05, r * 0.68, r * 0.34, r * 0.12);
+  ctx.fill();
+  roundRect(ctx, x + r * 0.1, y - r * 0.05, r * 0.68, r * 0.34, r * 0.12);
+  ctx.fill();
+  ctx.fillRect(x - r * 0.15, y + r * 0.02, r * 0.3, r * 0.08);
+  // 口
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = Math.max(1.2, r * 0.12);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  if (mood === 0) ctx.arc(x + r * 0.1, y + r * 0.42, r * 0.28, 0.2, Math.PI - 0.6); // にやり
+  else if (mood === 1) { ctx.moveTo(x - r * 0.22, y + r * 0.6); ctx.lineTo(x + r * 0.26, y + r * 0.6); }
+  else ctx.arc(x, y + r * 0.85, r * 0.3, Math.PI + 0.4, -0.4); // くやしい
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+}
+
+/** 王冠(勝った側の頭の上) */
+export function drawCrown(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+  ctx.fillStyle = '#ffc93c';
+  ctx.strokeStyle = '#b9831a';
+  ctx.lineWidth = Math.max(1.2, s * 0.08);
+  ctx.beginPath();
+  ctx.moveTo(x - s, y + s * 0.5); ctx.lineTo(x - s, y - s * 0.5); ctx.lineTo(x - s * 0.5, y); ctx.lineTo(x, y - s * 0.75);
+  ctx.lineTo(x + s * 0.5, y); ctx.lineTo(x + s, y - s * 0.5); ctx.lineTo(x + s, y + s * 0.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}

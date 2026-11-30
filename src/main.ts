@@ -3,8 +3,8 @@ import { addPassenger, createSim, step, type Command, type SimState } from './si
 import { computeScore } from './sim/score.ts';
 import { STAGES, type Stage } from './sim/stages.ts';
 import { CARD_ORDER, type CardId } from './sim/rules.ts';
-import { draw, EFFECT_MS, type DayResult, type Effect, type Mode } from './render/render.ts';
-import { rateRules, RATING_DAYS } from './sim/evaluate.ts';
+import { draw, EFFECT_MS, type DayResult, type Effect, type Mode, type RivalView } from './render/render.ts';
+import { rateRules, RATING_DAYS, type Rating } from './sim/evaluate.ts';
 import {
   editorHit, hitTest, inRect, makeLayout, makeView, MUTE_BUTTON, RETRY_BUTTON, volumeHit, shareButtonHit, stageTabHit, toLogical, type Layout, type View,
   RESET_BUTTON, RESET_YES, PAD_BUTTON, PAD_MUTE,
@@ -29,6 +29,13 @@ import { setTheme, theme } from './render/theme.ts';
  * 通常の本番ビルドでは false に置き換わり、仕組みごと取り除かれる。
  */
 const DEBUG_HOOKS = import.meta.env.DEV || import.meta.env.MODE === 'screenshot';
+
+/**
+ * ルール対決(案5の試作、2026-11-30): 隣のビルのライバル(決まったルールで動く)と点を競う。
+ * ビルド時の VITE_VERSUS=1、または URL の ?vs=1 で有効(試作のため、今の公開版の遊び方は変えない)。
+ * カードを持っていない最初の日(手で動かす日)は対決しない。
+ */
+const VERSUS = import.meta.env.VITE_VERSUS === '1' || new URLSearchParams(location.search).get('vs') === '1';
 
 const canvas = document.createElement('canvas');
 document.getElementById('app')!.append(canvas);
@@ -194,6 +201,18 @@ let nextStageIdx = 0;
 let dayResult: DayResult | null = null;
 
 let state: SimState;
+/** ルール対決: ライバルのビル(同じシード・同じ乗客の流れで、ライバルのルールだけで動く)。対決しない日は null */
+let rivalState: SimState | null = null;
+/** ライバルの正式な点(ステージごとに一度だけ計算して覚えておく) */
+const rivalRatings = new Map<number, Rating>();
+function rivalRating(i: number): Rating {
+  let r = rivalRatings.get(i);
+  if (!r) {
+    r = rateRules(STAGES[i]!, STAGES[i]!.rival);
+    rivalRatings.set(i, r);
+  }
+  return r;
+}
 let layout: Layout;
 let control: ControlState;
 let pending: Command[];
@@ -211,6 +230,7 @@ function newDay(): void {
     ? { ...st.traffic, phases: st.traffic.phases.map((p) => ({ ...p, rushedShare: 0.1, groupShare: 0.08, luggageShare: 0.08 })) }
     : st.traffic;
   state = createSim({ building: st.building, traffic, rules: currentRules() }, st.seed);
+  rivalState = VERSUS && unlocked.length > 0 ? createSim({ building: st.building, traffic, rules: st.rival }, st.seed) : null;
   layout = makeLayout(st.building);
   control = { selected: st.building.elevators === 1 ? 0 : null };
   pending = [];
@@ -255,13 +275,21 @@ function officialResult(): DayResult {
   const day = computeScore(state.stats, st.stars);
   const rules = currentRules();
   const hasCards = rules.some((r) => r.length > 0);
+  // ルール対決: 自分と同じ数え方でライバルの点を出す(手動の日はライバルのその日の点、カードだけの日は20日平均)
+  const rival = rivalState ? rivalRating(stageIdx) : null;
   if (!hasCards || state.manualUsed) {
-    return { score: day.score, stars: day.stars, basis: 'manual', days: 1, dayScore: day.score, prevScore: null, newBest: false };
+    return {
+      score: day.score, stars: day.stars, basis: 'manual', days: 1, dayScore: day.score, prevScore: null, newBest: false,
+      rivalScore: rival ? rival.perDay[0]! : null,
+    };
   }
   const t0 = performance.now();
   const rating = rateRules(st, rules);
   if (import.meta.env.DEV) console.info(`rating: ${RATING_DAYS}日分 ${(performance.now() - t0).toFixed(0)}ms`);
-  return { score: rating.score, stars: rating.stars, basis: 'rated', days: RATING_DAYS, dayScore: day.score, prevScore: null, newBest: false };
+  return {
+    score: rating.score, stars: rating.stars, basis: 'rated', days: RATING_DAYS, dayScore: day.score, prevScore: null, newBest: false,
+    rivalScore: rival ? rival.score : null,
+  };
 }
 
 /** 1日の終わり: 正式な結果を出し、星を記録し、カードを手に入れる */
@@ -575,6 +603,14 @@ const COVER: CoverKind | null = (() => {
   return v === 'landscape' || v === 'portrait' || v === 'square' || v === 'itch' ? v : null;
 })();
 
+/** ルール対決: 描画に渡すライバルの情報(対決していなければ null) */
+function rivalView(): RivalView | null {
+  if (!VERSUS || unlocked.length === 0) return null;
+  // 編集画面でも目標を見せるため、まだ始まっていなくても(newDay で作った)ライバルのビルを渡す
+  if (!rivalState) return null;
+  return { state: rivalState, rules: stage().rival, target: stage().rivalScore };
+}
+
 function frame(now: number): void {
   // BGM はプレイ中だけ。公開先の設定で音を消すよう求められていれば流さない(消音ボタンの設定は SoundPlayer の中で見る)
   sound.setMusic(mode === 'playing' && !platform.forcedMute(), stage().look);
@@ -613,6 +649,7 @@ function frame(now: number): void {
     const timeBefore = state.phaseIndex;
     step(state, pending);
     pending = [];
+    if (rivalState && !rivalState.finished) step(rivalState);
     for (const ev of state.events) {
       if (ev.type === 'delivered') {
         effects.push({ type: 'delivered', floor: ev.floor, elevator: ev.elevator, t0: now, points: ev.points });
@@ -670,6 +707,8 @@ function frame(now: number): void {
     playHint: unlocked.length === 0 && tutorial.taps < 3,
     confirmReset: mode === 'ready' && confirmReset,
     adBusy: mode === 'result' && adBusy,
+    rival: rivalView(),
+    rivalBeaten: VERSUS ? STAGES.map((st, i) => (bestScore[i] ?? -1) > st.rivalScore) : null,
   });
   if (px > 1) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -694,7 +733,12 @@ if (DEBUG_HOOKS) {
     get audioState() { return sound.state; },
     addPassenger,
     /** 検証用: 時間を早送りする */
-    fastForward(ticks: number) { for (let i = 0; i < ticks && !state.finished; i++) step(state); },
+    fastForward(ticks: number) {
+      for (let i = 0; i < ticks && !state.finished; i++) {
+        step(state);
+        if (rivalState && !rivalState.finished) step(rivalState);
+      }
+    },
     /** 検証用: 今のステージのルールを置き換える(1日の開始前に使う) */
     setRules(rules: CardId[][]) {
       rulesByStage[stageIdx] = fitLayout(rules, stage().building.elevators, slotCountFor(unlocked), unlocked);

@@ -1,5 +1,6 @@
 import { makeBuilding, type Building } from './building.ts';
 import { makePhase, type DayPlan } from './traffic.ts';
+import type { CardId } from './rules.ts';
 
 export interface Stage {
   id: number;
@@ -21,6 +22,13 @@ export interface Stage {
    * (2026-11-21):plain=小さなビル / office=オフィス(朝夕のラッシュ)/ department=デパート(1日中、1階から上へ)/ hotel=ホテル(上の階どうし・下の階どうし)
    */
   look: 'plain' | 'office' | 'department' | 'hotel';
+  /**
+   * ルール対決(案5、2026-11-30 試作)のライバルのルール。2★と3★の間の点になる組み合わせを、総当たりで選んだ
+   * (各かごの行は「近い」+もう1枚まで。tools/tmp/rival.ts)。3★の鍵の組み合わせなら勝てる
+   */
+  rival: CardId[][];
+  /** ライバルの正式な点(20日平均)。rateRules(stage, rival) と一致することをテストで確かめる(画面で毎回計算しないため) */
+  rivalScore: number;
 }
 
 /** 1分 = 1800tick */
@@ -55,6 +63,8 @@ export const STAGES: readonly Stage[] = [
     stars: [2800, 5400, 6650],
     opensAt: 0,
     look: 'plain',
+    rival: [['nearest']],
+    rivalScore: 6479,
   },
   {
     id: 2,
@@ -78,6 +88,8 @@ export const STAGES: readonly Stage[] = [
     stars: [3000, 5600, 7450],
     opensAt: 2,
     look: 'office',
+    rival: [['sameDir', 'nearest'], ['zoneHigh', 'nearest']],
+    rivalScore: 7350,
   },
   {
     id: 3,
@@ -102,6 +114,8 @@ export const STAGES: readonly Stage[] = [
     stars: [1700, 3300, 4100],
     opensAt: 3,
     look: 'department',
+    rival: [['nearest']],
+    rivalScore: 3982,
   },
   {
     id: 4,
@@ -123,6 +137,8 @@ export const STAGES: readonly Stage[] = [
     stars: [5000, 9300, 11200],
     opensAt: 5,
     look: 'hotel',
+    rival: [['nearest'], ['zoneLow', 'nearest']],
+    rivalScore: 10845,
   },
   // ---- ステージ5〜7(2026-11-25 追加、ユーザー決定「新ステージ+特別な乗客」「星の合計で開く」)----
   // 急ぎ(我慢8秒)・団体(定員3人分)・荷物持ち(定員2人分)が出る。今の5枚のカードには特別な乗客に反応するものがないので、
@@ -147,6 +163,8 @@ export const STAGES: readonly Stage[] = [
     opensAt: 5,
     starsNeeded: 6,
     look: 'office',
+    rival: [['nearest'], ['zoneHigh', 'nearest']],
+    rivalScore: 6989,
   },
   {
     id: 6,
@@ -169,6 +187,8 @@ export const STAGES: readonly Stage[] = [
     opensAt: 5,
     starsNeeded: 9,
     look: 'hotel',
+    rival: [['sameDir', 'nearest']],
+    rivalScore: 3184,
   },
   {
     id: 7,
@@ -192,6 +212,8 @@ export const STAGES: readonly Stage[] = [
     opensAt: 5,
     starsNeeded: 12,
     look: 'department',
+    rival: [['nearest'], ['sameDir', 'nearest']],
+    rivalScore: 4337,
   },
   {
     id: 8,
@@ -216,6 +238,8 @@ export const STAGES: readonly Stage[] = [
     opensAt: 5,
     starsNeeded: 15,
     look: 'office',
+    rival: [['sameDir', 'nearest'], ['zoneLow', 'nearest'], ['zoneLow', 'nearest']],
+    rivalScore: 11244,
   },
   // ---- ステージ9〜12(2026-11-25 追加、ユーザーの依頼「ステージ数も増やす」)----
   {
@@ -238,6 +262,8 @@ export const STAGES: readonly Stage[] = [
     opensAt: 5,
     starsNeeded: 17,
     look: 'hotel',
+    rival: [['nearest'], ['zoneLow', 'nearest']],
+    rivalScore: 5283,
   },
   {
     id: 10,
@@ -260,6 +286,8 @@ export const STAGES: readonly Stage[] = [
     opensAt: 5,
     starsNeeded: 20,
     look: 'department',
+    rival: [['express', 'nearest'], ['noBulky', 'nearest']],
+    rivalScore: 4422,
   },
   {
     id: 11,
@@ -282,6 +310,8 @@ export const STAGES: readonly Stage[] = [
     opensAt: 5,
     starsNeeded: 23,
     look: 'office',
+    rival: [['nearest'], ['nearest'], ['nearest']],
+    rivalScore: 7907,
   },
   {
     id: 12,
@@ -304,5 +334,7 @@ export const STAGES: readonly Stage[] = [
     opensAt: 5,
     starsNeeded: 26,
     look: 'hotel',
+    rival: [['nearest'], ['zoneLow', 'nearest'], ['zoneHigh', 'nearest']],
+    rivalScore: 9079,
   },
 ];
