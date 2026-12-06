@@ -1262,7 +1262,8 @@ function drawVersusPanel(
     const mood = winning ? 0 : losing ? 2 : 1;
     if (r.you) drawPlayerFace(ctx, fx, r.y, 17, mood);
     else drawRivalFace(ctx, fx, r.y, 17, mood);
-    if (winning && sc.score + rs > 0) drawCrown(ctx, fx, r.y - 27 + Math.sin(now / 250) * 1.5, 9);
+    // 王冠は顔の右上に小さく(上の段の顔と重ならないように)
+    if (winning && sc.score + rs > 0) drawCrown(ctx, fx + 15, r.y - 16 + Math.sin(now / 250) * 1.2, 7);
     ctx.fillStyle = '#eee7f5';
     roundRect(ctx, bx0, r.y - 8, bx1 - bx0, 16, 8);
     ctx.fill();

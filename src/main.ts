@@ -600,7 +600,7 @@ function onboardingHold(): boolean {
 const COVER: CoverKind | null = (() => {
   if (!DEBUG_HOOKS) return null;
   const v = new URLSearchParams(location.search).get('cover');
-  return v === 'landscape' || v === 'portrait' || v === 'square' || v === 'itch' ? v : null;
+  return v === 'landscape' || v === 'portrait' || v === 'square' || v === 'itch' || v === 'itch-vs' || v === 'landscape-vs' ? v : null;
 })();
 
 /** ルール対決: 描画に渡すライバルの情報(対決していなければ null) */

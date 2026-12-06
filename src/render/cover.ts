@@ -3,11 +3,11 @@
 // 撮影専用ビルドで ?cover=landscape|portrait|square を付けて開くと、この絵だけを描く(scripts/promo.ts が撮る)。
 import { drawCard } from './cards.ts';
 import { fillCircle, roundRect } from './icons.ts';
-import { OUTLINE, drawDestBubble, drawFace, drawPopBody, drawRiderFace, popBodyHeight } from './pop.ts';
+import { OUTLINE, drawCrown, drawDestBubble, drawFace, drawPlayerFace, drawPopBody, drawRiderFace, drawRivalFace, popBodyHeight } from './pop.ts';
 import { floorColor } from './render.ts';
 import { theme } from './theme.ts';
 
-export type CoverKind = 'landscape' | 'portrait' | 'square' | 'itch';
+export type CoverKind = 'landscape' | 'portrait' | 'square' | 'itch' | 'itch-vs' | 'landscape-vs';
 
 const ELEV = ['#4fc3f7', '#f06292'];
 const ACCENT = '#ff7a2f';
@@ -16,6 +16,9 @@ const FONT = theme().font;
 interface Box { x: number; y: number; w: number; h: number }
 
 function layout(kind: CoverKind, W: number, H: number): { title: Box; building: Box; cards: Box } {
+  // ルール対決版(案5の試作、itch.io の別ページ用)は、もとの形と同じ配置でカードの代わりに対決の絵を置く
+  if (kind === 'itch-vs') kind = 'itch';
+  if (kind === 'landscape-vs') kind = 'landscape';
   if (kind === 'landscape') {
     return {
       // 左上の約40%x20%は CrazyGames の札(label zone)が重なるので、建物を下げる
@@ -168,7 +171,8 @@ function drawBuilding(ctx: CanvasRenderingContext2D, b: Box): void {
 }
 
 function drawTitle(ctx: CanvasRenderingContext2D, b: Box, kind: CoverKind): void {
-  const lines = kind === 'landscape' ? ['RULE THE', 'LIFT'] : ['RULE THE LIFT'];
+  const two = kind === 'landscape' || kind === 'landscape-vs';
+  const lines = two ? ['RULE THE', 'LIFT'] : ['RULE THE LIFT'];
   const family = '"Arial Black", Impact, "DejaVu Sans", sans-serif';
   // 枠に収まる一番大きな字の大きさ
   let size = b.h / lines.length;
@@ -178,9 +182,9 @@ function drawTitle(ctx: CanvasRenderingContext2D, b: Box, kind: CoverKind): void
   size = Math.min(size, (b.h / lines.length) * 0.92);
   ctx.font = `900 ${size}px ${family}`;
   ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = kind === 'landscape' ? 'left' : 'center';
+  ctx.textAlign = two ? 'left' : 'center';
   ctx.lineJoin = 'round';
-  const x = kind === 'landscape' ? b.x + size * 0.06 : b.x + b.w / 2;
+  const x = two ? b.x + size * 0.06 : b.x + b.w / 2;
   lines.forEach((l, i) => {
     const y = b.y + size * (i + 0.9);
     // 濃い縁と下の影で、明るい空の上でも読めるように
@@ -190,7 +194,7 @@ function drawTitle(ctx: CanvasRenderingContext2D, b: Box, kind: CoverKind): void
     ctx.lineWidth = size * 0.14;
     ctx.strokeStyle = OUTLINE;
     ctx.strokeText(l, x, y);
-    ctx.fillStyle = i === lines.length - 1 && kind === 'landscape' ? ACCENT : '#ffffff';
+    ctx.fillStyle = i === lines.length - 1 && two ? ACCENT : '#ffffff';
     ctx.fillText(l, x, y);
     ctx.restore();
   });
@@ -213,6 +217,40 @@ function drawCards(ctx: CanvasRenderingContext2D, b: Box): void {
     drawCard(ctx, c, -cw / 2, -ch / 2, cw, ch, { t: 0.4 });
     ctx.restore();
   });
+}
+
+/** ルール対決: 自分(橙の帽子・王冠)とライバル(紫の髪・サングラス)が向き合い、間に「VS」 */
+function drawDuel(ctx: CanvasRenderingContext2D, b: Box): void {
+  const r = Math.min(b.h * 0.3, b.w * 0.18);
+  const cy = b.y + b.h * 0.55;
+  const lx = b.x + b.w * 0.2, rx = b.x + b.w * 0.8;
+  for (const [x, c] of [[lx, '#ff7a2f'], [rx, '#7b57b8']] as const) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(30,50,90,0.35)';
+    ctx.shadowBlur = r * 0.3;
+    ctx.shadowOffsetY = r * 0.08;
+    fillCircle(ctx, x, cy, r * 1.25, '#ffffff');
+    ctx.restore();
+    ctx.strokeStyle = c;
+    ctx.lineWidth = r * 0.12;
+    ctx.beginPath();
+    ctx.arc(x, cy, r * 1.25, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  drawPlayerFace(ctx, lx, cy, r, 0);
+  drawRivalFace(ctx, rx, cy, r, 1);
+  drawCrown(ctx, lx, cy - r * 1.55, r * 0.42);
+  // 稲妻の「VS」
+  const size = r * 1.05;
+  ctx.font = `900 ${size}px "Arial Black", Impact, "DejaVu Sans", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.16;
+  ctx.strokeStyle = OUTLINE;
+  ctx.strokeText('VS', b.x + b.w / 2, cy);
+  ctx.fillStyle = '#ffd34d';
+  ctx.fillText('VS', b.x + b.w / 2, cy);
 }
 
 export function drawCover(ctx: CanvasRenderingContext2D, W: number, H: number, kind: CoverKind): void {
@@ -239,6 +277,7 @@ export function drawCover(ctx: CanvasRenderingContext2D, W: number, H: number, k
   cloud(W * 0.85, H * 0.55, u * 0.04);
   const l = layout(kind, W, H);
   drawBuilding(ctx, l.building);
-  drawCards(ctx, l.cards);
+  if (kind === 'itch-vs' || kind === 'landscape-vs') drawDuel(ctx, l.cards);
+  else drawCards(ctx, l.cards);
   drawTitle(ctx, l.title, kind);
 }
