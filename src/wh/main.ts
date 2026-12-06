@@ -9,6 +9,7 @@ import {
   canTake, createWh, PENALTY_PER_MISS, rateWh, RATING_DAYS, scoreOf, stepWh, travel, TPS, type CardId, type WhCommand, type WhState,
 } from './sim.ts';
 import { WH_STAGES, WH_UNLOCKS } from './stages.ts';
+import { drawWhCover, type WhCoverKind } from './cover.ts';
 import {
   ACCENT, boardOf, cellCenter, CARD_COLORS, drawBoard, drawDrone, drawPackages, drawRobot, drawUnits, drawWhCard, FONT, H, TEXT, UNIT_COLORS, unitPos, W,
   type Board,
@@ -537,7 +538,18 @@ const DT = 1000 / TPS;
 let acc = 0;
 let last = performance.now();
 
+/** 開発サーバーだけ: ?cover=itch|landscape なら itch.io 用の表紙の絵だけを描く */
+const COVER: WhCoverKind | null = import.meta.env.DEV
+  ? ((v) => (v === 'itch' || v === 'landscape' ? v : null))(new URLSearchParams(location.search).get('cover'))
+  : null;
+
 function frame(now: number): void {
+  if (COVER) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawWhCover(ctx, cssW, cssH, COVER);
+    requestAnimationFrame(frame);
+    return;
+  }
   sound.setMusic(mode === 'playing', 'office');
   sound.tickMusic();
   acc += Math.min(now - last, 250);
