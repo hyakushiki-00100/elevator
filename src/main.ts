@@ -1,7 +1,8 @@
 import { makeBuilding, TICKS_PER_SECOND } from './sim/building.ts';
 import { addPassenger, createSim, step, type Command, type SimState } from './sim/sim.ts';
 import { computeScore } from './sim/score.ts';
-import { STAGES, type Stage } from './sim/stages.ts';
+import { STAGES as LIFT_STAGES, type Stage } from './sim/stages.ts';
+import { PUZZLES } from './sim/puzzles.ts';
 import { CARD_ORDER, type CardId } from './sim/rules.ts';
 import { draw, EFFECT_MS, type DayResult, type Effect, type Mode, type RivalView } from './render/render.ts';
 import { rateRules, RATING_DAYS, type Rating } from './sim/evaluate.ts';
@@ -37,6 +38,14 @@ const DEBUG_HOOKS = import.meta.env.DEV || import.meta.env.MODE === 'screenshot'
  */
 const VERSUS = import.meta.env.VITE_VERSUS === '1' || new URLSearchParams(location.search).get('vs') === '1';
 
+/**
+ * 運行パズル(案1の試作、2026-12-08): 乗客の流れが「台本」の短い問題。ステージの代わりにパズルを並べ、
+ * 使えるカードは問題ごとに決まっている。全員を運べば(取りこぼし0なら)次の問題が開く。手動の指示はできない。
+ * ビルド時の VITE_PUZZLE=1(npm run build:puzzle)か、URL の ?puzzle=1 で有効。保存は別の場所(今の進行状況とは混ざらない)
+ */
+const PUZZLE = import.meta.env.VITE_PUZZLE === '1' || new URLSearchParams(location.search).get('puzzle') === '1';
+const STAGES: readonly Stage[] = PUZZLE ? PUZZLES : LIFT_STAGES;
+
 const canvas = document.createElement('canvas');
 document.getElementById('app')!.append(canvas);
 const ctx = canvas.getContext('2d')!;
@@ -63,10 +72,25 @@ function totalStars(): number {
 }
 /** 開いているステージの数(カードの枚数と星の合計で決まる) */
 function openCount(): number {
+  if (PUZZLE) {
+    // パズル: 前の問題で星を1つ以上(=取りこぼしのある並べ方より良い点)取ると、次が開く
+    let n = 1;
+    while (n < STAGES.length && (bestStars[n - 1] ?? 0) >= 2) n++;
+    return n;
+  }
   return stagesOpen(unlocked, STAGES, totalStars());
 }
 
-const store = browserStore();
+const store = ((): ReturnType<typeof browserStore> => {
+  const base = browserStore();
+  if (!PUZZLE || !base) return base;
+  // パズルの進行状況は別の場所に保存する(本編の保存と混ざらないように)
+  return {
+    getItem: (k: string) => base.getItem(`${k}/puzzle`),
+    setItem: (k: string, v: string) => base.setItem(`${k}/puzzle`, v),
+    removeItem: (k: string) => base.removeItem?.(`${k}/puzzle`),
+  };
+})();
 /** 案内(指の手本)の進み具合: 1日目に手でタップした回数・カードを一度でも置いたか */
 let tutorial = { taps: 0, placed: false };
 /** 進行状況を消す前の確かめの窓を出しているか */
@@ -229,7 +253,8 @@ function newDay(): void {
   const traffic = SAMPLE_KINDS
     ? { ...st.traffic, phases: st.traffic.phases.map((p) => ({ ...p, rushedShare: 0.1, groupShare: 0.08, luggageShare: 0.08 })) }
     : st.traffic;
-  state = createSim({ building: st.building, traffic, rules: currentRules() }, st.seed);
+  if (PUZZLE) unlocked = [...(st.hand ?? [])];
+  state = createSim({ building: st.building, traffic, rules: currentRules(), script: st.script, startFloors: st.startFloors }, st.seed);
   rivalState = VERSUS && unlocked.length > 0 ? createSim({ building: st.building, traffic, rules: st.rival }, st.seed) : null;
   layout = makeLayout(st.building);
   control = { selected: st.building.elevators === 1 ? 0 : null };
@@ -275,6 +300,8 @@ function officialResult(): DayResult {
   const day = computeScore(state.stats, st.stars);
   const rules = currentRules();
   const hasCards = rules.some((r) => r.length > 0);
+  // パズル: 台本どおりなので毎日同じ。その日の点がそのまま正式な点
+  if (PUZZLE) return { score: day.score, stars: day.stars, basis: 'rated', days: 1, dayScore: day.score, prevScore: null, newBest: false };
   // ルール対決: 自分と同じ数え方でライバルの点を出す(手動の日はライバルのその日の点、カードだけの日は20日平均)
   const rival = rivalState ? rivalRating(stageIdx) : null;
   if (!hasCards || state.manualUsed) {
@@ -306,7 +333,7 @@ function finishDay(): void {
   }
   const openBefore = openCount();
   bestStars[stageIdx] = Math.max(bestStars[stageIdx] ?? 0, dayResult.stars);
-  newCards = nextUnlock(unlocked);
+  newCards = PUZZLE ? [] : nextUnlock(unlocked);
   unlocked = [...unlocked, ...newCards];
   const openAfter = openCount();
   prepareProgress(openAfter > openBefore ? openAfter - 1 : null);
@@ -544,6 +571,8 @@ canvas.addEventListener('pointerdown', (ev) => {
     }
     return;
   }
+  // パズルは手動の指示なし(並べたカードだけで解く)
+  if (PUZZLE) return;
   const hit = hitTest(layout, p.x, p.y, state.elevators.map((e) => e.pos));
   const r = handleTap(hit, control, state.elevators.length);
   control = r.state;
@@ -624,7 +653,7 @@ function frame(now: number): void {
   // 編集画面: 試しに動かす窓を進める(ルールや持ち上げたカードが変わったら作り直す)
   if (mode === 'ready' && unlocked.length > 0) {
     const st = stage();
-    const cfg = { building: st.building, traffic: st.traffic };
+    const cfg = { building: st.building, traffic: st.traffic, script: st.script, startFloors: st.startFloors };
     const t = drag && drag.moved ? dropTarget(drag) : null;
     const sets = t && drag
       ? [currentRules(), compactLayout(applyDrop(drag, t))]

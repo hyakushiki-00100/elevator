@@ -27,5 +27,6 @@ dist-ssr
 out
 dist-crazygames
 dist-vs
+dist-puzzle
 dist-wh
 tools/tmp/

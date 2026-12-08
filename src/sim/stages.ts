@@ -1,6 +1,7 @@
 import { makeBuilding, type Building } from './building.ts';
 import { makePhase, type DayPlan } from './traffic.ts';
 import type { CardId } from './rules.ts';
+import type { ScriptedPassenger } from './sim.ts';
 
 export interface Stage {
   id: number;
@@ -27,6 +28,10 @@ export interface Stage {
    * (各かごの行は「近い」+もう1枚まで。tools/tmp/rival.ts)。3★の鍵の組み合わせなら勝てる
    */
   rival: CardId[][];
+  /** 運行パズル(案1の試作)用: 台本・各エレベーターの最初の階・使えるカード(なければ普通のステージ) */
+  script?: readonly ScriptedPassenger[];
+  startFloors?: readonly number[];
+  hand?: readonly CardId[];
   /** ライバルの正式な点(20日平均)。rateRules(stage, rival) と一致することをテストで確かめる(画面で毎回計算しないため) */
   rivalScore: number;
 }

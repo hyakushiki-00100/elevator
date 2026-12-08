@@ -60,7 +60,9 @@ export function previewRuleSets(base: RuleSet, row: number, held: CardId | null,
 
 function startRun(config: Omit<SimConfig, 'rules'>, rules: RuleSet, seed: number): PreviewRun {
   const sim = createSim({ ...config, rules }, seed);
-  for (let i = 0; i < PREVIEW_WARMUP && !sim.finished; i++) step(sim);
+  // 運行パズル(台本のある日)は短いので、最初から見せる
+  const warm = config.script ? 0 : PREVIEW_WARMUP;
+  for (let i = 0; i < warm && !sim.finished; i++) step(sim);
   return { rules, sim, baseDelivered: sim.stats.delivered, baseMissed: sim.stats.missed };
 }
 
@@ -172,7 +174,7 @@ export function findBranches(
 ): Branch[] {
   const sim = createSim({ ...config, rules: a }, seed);
   const out: Branch[] = [];
-  let nextAllowed = startTick;
+  let nextAllowed = config.script ? 0 : startTick;
   while (!sim.finished && out.length < max) {
     if (sim.tick >= nextAllowed && aboutToDecide(sim, row)) {
       const pa = runPath(sim, a, row, BRANCH_HORIZON);

@@ -16,6 +16,22 @@ export interface SimConfig {
    * 着くまでは呼び出しにならず、乗れず、我慢の時間も数えない(spawnTick を着く時刻にずらす)。0 なら現れた瞬間から待つ。
    */
   walkTicks?: number;
+  /**
+   * 運行パズル(案1の試作、2026-12-08)用: 決まった時刻に決まった乗客を出す台本(tick は現れる時刻。歩く時間は walkTicks のとおり)。
+   * 省略すると台本なし(今までどおり)。乱数による発生(traffic)と併用できるが、パズルでは発生率を0にして台本だけにする
+   */
+  script?: readonly ScriptedPassenger[];
+  /** 運行パズル用: 各エレベーターの最初の階(省略すると1階) */
+  startFloors?: readonly number[];
+}
+
+export interface ScriptedPassenger {
+  tick: number;
+  origin: number;
+  dest: number;
+  kind?: Kind;
+  /** 我慢の限界(tick)。省略すると種類ごとの既定 */
+  patience?: number;
 }
 
 export interface SimState {
@@ -63,7 +79,7 @@ export function createSim(config: SimConfig, seed: number): SimState {
   }
   const elevators: Elevator[] = [];
   for (let i = 0; i < config.building.elevators; i++) {
-    elevators.push(createElevator(i, config.building.floors, rules[i] ?? []));
+    elevators.push(createElevator(i, config.building.floors, rules[i] ?? [], config.startFloors?.[i] ?? 0));
   }
   return {
     config,
@@ -117,6 +133,15 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
     if (p) {
       p.spawnTick = s.tick + (s.config.walkTicks ?? WALK_TICKS);
       s.nextId++;
+      s.passengers.push(p);
+      s.stats.spawned++;
+    }
+  }
+  if (s.config.script) {
+    for (const sp of s.config.script) {
+      if (sp.tick !== s.tick) continue;
+      const p = makePassenger(s.nextId++, sp.origin, sp.dest, sp.kind ?? 'normal', s.tick + (s.config.walkTicks ?? WALK_TICKS));
+      if (sp.patience !== undefined) p.patience = sp.patience;
       s.passengers.push(p);
       s.stats.spawned++;
     }

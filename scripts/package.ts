@@ -12,7 +12,7 @@ const out = path.resolve('out/release');
 // 倉庫ゲーム(仮)は入口が warehouse.html なので、ZIP の一番上で index.html になるよう名前を変える
 if (fs.existsSync('dist-wh/warehouse.html')) fs.renameSync('dist-wh/warehouse.html', 'dist-wh/index.html');
 fs.mkdirSync(out, { recursive: true });
-for (const [dir, name] of [['dist', 'rule-the-lift-itch.zip'], ['dist-crazygames', 'rule-the-lift-crazygames.zip'], ['dist-vs', 'rule-the-lift-vs.zip'], ['dist-wh', 'warehouse-prototype.zip']] as const) {
+for (const [dir, name] of [['dist', 'rule-the-lift-itch.zip'], ['dist-crazygames', 'rule-the-lift-crazygames.zip'], ['dist-vs', 'rule-the-lift-vs.zip'], ['dist-puzzle', 'rule-the-lift-puzzle.zip'], ['dist-wh', 'warehouse-prototype.zip']] as const) {
   const zip = path.resolve(out, name);
   fs.rmSync(zip, { force: true });
   // フォルダの中身を ZIP の一番上に置く(フォルダごと入れると index.html が一段下になり、itch.io で動かない)

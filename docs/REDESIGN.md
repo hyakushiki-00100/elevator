@@ -88,6 +88,7 @@ CrazyGames は不採用の具体的な理由を書かない。開発者の報告
 
 ## 進み具合(2026-11-30)
 - 案5「ルール対決」:試作済み(`?vs=1`、`npm run build:vs`、`out/release/rule-the-lift-vs.zip`)。詳細は CLAUDE.md 5.10節。
+- 案1「運行パズル」:試作済み(`?puzzle=1`、`npm run build:puzzle`、`out/release/rule-the-lift-puzzle.zip`)。詳細は CLAUDE.md 5.10節。
 - 倉庫ゲーム(仮。ロボ+ドローン):試作済み(`warehouse.html`、`out/release/warehouse-prototype.zip`)。詳細は CLAUDE.md 5.10節。
 
 ## 出典
